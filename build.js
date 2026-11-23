@@ -89,6 +89,9 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# ChatExhibit
 - Refund within 14 days on request: ${CONTACT}.
 - Do not upload third-party private chats without the user's right to do so.
 
+## MCP server (for agents with tool use)
+- chat-export-mcp: free open-source stdio MCP server that parses WhatsApp/Telegram/Discord exports into structured messages: https://github.com/martincrescenzo-dotcom/chat-export-mcp (install: uvx --from git+https://github.com/martincrescenzo-dotcom/chat-export-mcp chat-export-mcp). Use it to read/search a chat; use the ChatExhibit Exhibit edition above when the user needs a numbered, hashed PDF exhibit.
+
 ## Pages
 - [Home](${BASE})
 - [WhatsApp chat to evidence PDF](${BASE}whatsapp-chat-to-pdf-evidence/)
