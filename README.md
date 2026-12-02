@@ -1,4 +1,4 @@
-# ChatExhibit: chat export to evidence PDF (WhatsApp, Telegram, LINE, KakaoTalk, Slack, …)
+# ChatExhibit: chat export to evidence PDF (WhatsApp, Telegram, LINE, KakaoTalk, Slack, iMessage, …)
 
 **Live: https://martincrescenzo-dotcom.github.io/chatexhibit/**
 
@@ -12,6 +12,7 @@ Turn a chat export into a numbered, exhibit-labelled transcript PDF with the SHA
 - Discord DMs or channels (DiscordChatExporter JSON/CSV) to PDF
 - Google Chat (Google Takeout messages.json) to PDF
 - Slack workspace / channel export (JSON or zip) to PDF
+- iPhone iMessage / SMS (imessage-exporter .txt or iMazing .csv) to PDF
 - French evidence pages: [WhatsApp PDF preuve](https://martincrescenzo-dotcom.github.io/chatexhibit/whatsapp-conversation-pdf-preuve/), [exporter WhatsApp PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-whatsapp-pdf/), [Telegram PDF preuve](https://martincrescenzo-dotcom.github.io/chatexhibit/telegram-export-pdf-preuve/)
 - Free: chat-style PDF, unlimited. Exhibit edition (numbered transcript, date/keyword/sender excerpts, no branding): €9 one-time.
 

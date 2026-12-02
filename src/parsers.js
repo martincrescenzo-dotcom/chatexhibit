@@ -1,4 +1,4 @@
-// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), LINE (txt), KakaoTalk (txt/csv). Pure, no DOM.
+// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), LINE (txt), KakaoTalk (txt/csv). Pure, no DOM.
 (function (root) {
   const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
   const norm = t => t.replace(/\r\n?/g, '\n').replace(BIDI, '');
@@ -129,6 +129,37 @@
     return finish(out, 'KakaoTalk');
   }
 
+
+  // ---------- iMessage / SMS (imessage-exporter TXT, iMazing CSV) ----------
+  const MON = { jan: 0, feb: 1, mar: 2, apr: 3, may: 4, jun: 5, jul: 6, aug: 7, sep: 8, oct: 9, nov: 10, dec: 11 };
+  const IM_HEAD = /^([A-Z][a-z]{2}) {1,2}(\d{1,2}), (\d{4}) {1,2}(\d{1,2}):(\d{2}):(\d{2}) ?([AP]M)(?:\s*\(.*\))?\s*$/;
+  function parseIMessage(text) {
+    const lines = norm(text).split('\n'), out = [];
+    let cur = null;
+    const flush = () => { if (cur) { const body = cur.body.join('\n').replace(/\n+$/, ''); const m = msg(cur.date, cur.sender, body); const at = body.trim().match(/^(?:\/|~\/).+\.(?:jpe?g|heic|png|gif|mov|mp4|m4a|caf|pdf|vcf)$/i); if (at) { m.attachment = at[0].split('/').pop(); m.text = ''; } out.push(m); } cur = null; };
+    for (let i = 0; i < lines.length; i++) {
+      const h = lines[i].match(IM_HEAD);
+      if (h && MON[h[1].toLowerCase()] !== undefined && i + 1 < lines.length && lines[i + 1].trim()) {
+        flush();
+        cur = { date: new Date(+h[3], MON[h[1].toLowerCase()], +h[2], h24(+h[4], h[7]), +h[5], +h[6]), sender: lines[i + 1].trim(), body: [] };
+        i++;
+      } else if (cur) cur.body.push(lines[i]);
+    }
+    flush();
+    return finish(out, 'iMessage');
+  }
+  function parseIMazingCsv(text) {
+    const rows = csvRows(norm(text)); const hd = rows[0].map(x => x.trim().toLowerCase());
+    const c = n => hd.indexOf(n), iD = c('message date'), iT = c('type'), iN = c('sender name'), iI = c('sender id'), iX = c('text'), iA = c('attachment');
+    const out = [];
+    for (const r of rows.slice(1)) { if (r.length < 3) continue;
+      const d = new Date((r[iD] || '').trim().replace(' ', 'T'));
+      const outgoing = /outgoing|sent/i.test(r[iT] || '');
+      const sender = outgoing ? 'Me' : ((r[iN] || '').trim() || (r[iI] || '').trim() || 'Them');
+      const m = msg(d, sender, r[iX] || ''); if (iA >= 0 && (r[iA] || '').trim()) m.attachment = r[iA].trim(); out.push(m); }
+    return finish(out, 'iMessage');
+  }
+
   // ---------- Facebook Messenger / Instagram (Meta "Download your information" JSON) ----------
   const fixMeta = t => { if (typeof t !== 'string') return ''; try { return /[\u00c0-\u00ff][\u0080-\u00bf]/.test(t) ? decodeURIComponent(escape(t)) : t; } catch (e) { return t; } };
   function parseMeta(data) {
@@ -251,6 +282,8 @@
     if (/\.json$/i.test(name) || t.startsWith('{')) { const d = JSON.parse(t); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
     if (/^"?AuthorID"?,"?Author"?,"?Date"?,"?Content"?/i.test(t)) return parseDiscordCsv(t);
     const head = t.slice(0, 4000);
+    if (/^\uFEFF?"?Chat Session"?,"?Message Date"?/i.test(t)) return parseIMazingCsv(t);
+    if (head.split('\n').some(l => IM_HEAD.test(l))) { const im = parseIMessage(t); if (im.messages.length) return im; }
     if (/^\[LINE\]|^\uFEFF?\[LINE\]/m.test(head) || /^\d{1,2}:\d{2}\t/m.test(head)) return parseLine(t);
     if (/카카오톡 대화|KakaoTalk|^"?Date"?,"?User"?,"?Message"?|^-{5,} .*(\d{4}년|, \d{4}) .*-{5,}$|^\d{4}년 \d{1,2}월 \d{1,2}일 (오전|오후)/m.test(head)) return parseKakao(t);
     const wa = parseWhatsApp(t);
@@ -258,6 +291,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);

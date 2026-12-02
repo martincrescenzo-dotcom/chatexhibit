@@ -27,3 +27,9 @@ x = P.detect(r('slack.json'),'general/2024-03-15.json'); assert.equal(x.source,'
 x = P.detect(r('slack_users.json'),'slack-export.json'); assert.equal(x.source,'Slack'); assert.equal(x.messages.length,3); assert.equal(x.messages[0].sender,'Alex'); assert.equal(x.messages[1].sender,'Sam'); assert(x.messages[2].system);
 x = P.detect(r('gchat.json'),'messages.json'); assert.equal(x.source,'Google Chat'); x = P.detect(r('discord.json'),'d.json'); assert.equal(x.source,'Discord');
 console.log('slack tests pass');
+
+x = P.detect(r('imessage.txt'),'+15558675309.txt'); assert.equal(x.source,'iMessage'); assert.equal(x.messages.length,4); assert.equal(x.messages[0].sender,'+15558675309'); assert.equal(f(x.messages[0].date),'2022-5-17 17:29'); assert.equal(x.messages[1].text,'Hi!\n\nSecond paragraph'); assert.equal(f(x.messages[2].date),'2022-5-18 9:05'); assert.equal(x.messages[3].attachment,'IMG_0001.HEIC');
+x = P.detect(r('imazing.csv'),'Messages - Alex.csv'); assert.equal(x.source,'iMessage'); assert.equal(x.messages.length,2); assert.equal(x.messages[0].sender,'Alex'); assert.equal(x.messages[1].sender,'Me'); assert.equal(x.messages[1].text,'ok, see you');
+x = P.detect(r('ios_us.txt')); assert.equal(x.source,'WhatsApp'); x = P.detect(r('kakao.csv'),'kakao.csv'); assert.equal(x.source,'KakaoTalk');
+console.log('imessage tests pass');
+
