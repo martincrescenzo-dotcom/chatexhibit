@@ -2,7 +2,7 @@
 const CONFIG = { PAYMENT_LINK: 'https://buy.stripe.com/9B628s14N8d70e3ffd8E', PREVIEW_ROWS: 15, PRICE: '€9' };
 const T = window.I18N; const LANG = document.documentElement.lang;
 const $ = s => document.querySelector(s);
-let chat = null, media = new Map(), file = { name: '', size: 0, sha: '' };
+let chat = null, media = new Map(), mediaHash = new Map(), file = { name: '', size: 0, sha: '' };
 const isPro = () => localStorage.getItem('cx_pro') === '1';
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tf = (k, v) => T[k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
@@ -11,13 +11,13 @@ const tfmt = d => d.toLocaleTimeString(LANG, { hour: '2-digit', minute: '2-digit
 async function sha256(buf) { const h = await crypto.subtle.digest('SHA-256', buf); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
 
 async function loadFile(f) {
-  media.clear();
+  media.clear(); mediaHash.clear();
   const buf = await f.arrayBuffer();
   file = { name: f.name, size: f.size, sha: await sha256(buf) };
   let text, name = f.name;
   if (/\.zip$/i.test(f.name)) {
     const zip = await JSZip.loadAsync(buf);
-    const files = Object.values(zip.files).filter(z => !z.dir);
+    const files = Object.values(zip.files).filter(z => !z.dir); let main_ = null;
     const slackMeta = /(^|\/)(users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs)\.json$/i;
     const usersZ = files.find(z => /(^|\/)users\.json$/i.test(z.name));
     const slackJsons = files.filter(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name));
@@ -39,11 +39,14 @@ async function loadFile(f) {
     } else {
       const main = files.find(z => /result\.json$/i.test(z.name)) || files.find(z => /message_1\.json$/i.test(z.name)) || files.find(z => /messages\.json$/i.test(z.name)) || files.find(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name)) || files.find(z => /\.json$/i.test(z.name)) || files.find(z => /\.(txt|csv)$/i.test(z.name));
       if (!main) return alert(T.notChat);
-      text = await main.async('string'); name = main.name;
+      text = await main.async('string'); name = main.name; main_ = main;
     }
-    for (const z of files) if (/\.(jpe?g|png|gif|webp)$/i.test(z.name)) {
-      const b = await z.async('blob'); const u = URL.createObjectURL(b);
-      media.set(z.name.split('/').pop(), u); media.set(z.name.replace(/^[^/]*\//, ''), u);
+    for (const z of files) {
+      if (z === main_ || /\.(json|txt|csv)$/i.test(z.name)) continue;
+      const ab = await z.async('arraybuffer'); const base = z.name.split('/').pop();
+      mediaHash.set(base, { size: ab.byteLength, sha: await sha256(ab) });
+      if (/\.(jpe?g|png|gif|webp)$/i.test(z.name)) { const u = URL.createObjectURL(new Blob([ab]));
+        media.set(base, u); media.set(z.name.replace(/^[^/]*\//, ''), u); }
     }
   } else text = new TextDecoder().decode(buf);
   setChat(text, name);
@@ -119,6 +122,12 @@ function renderExhibit(pro) {
   }
   if (pro && prev && prev < total) h += `<tr class="gap"><td colspan="5">${esc(tf('gap', { a: ref(prev + 1), b: ref(total), n: total - prev }))}</td></tr>`;
   h += `</tbody></table>`;
+  const att = new Map(); for (const { m, n } of sel) if (m.attachment) { const k = m.attachment.split('/').pop(); const hh = mediaHash.get(k); if (hh && !att.has(k)) att.set(k, { n, ...hh }); }
+  if (att.size) {
+    h += `<div class="annex"><h3>${esc(T.annex || 'Annex: attachment files and SHA-256')}</h3><table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.annexFile || 'File')}</th><th>${esc(T.annexSize || 'Bytes')}</th><th>SHA-256</th></tr></thead><tbody>`;
+    for (const [k, a] of [...att].slice(0, pro ? Infinity : 2)) h += `<tr><td class="mono">${ref(a.n)}</td><td>${esc(k)}</td><td>${a.size.toLocaleString(LANG)}</td><td class="mono">${a.sha}</td></tr>`;
+    h += `</tbody></table></div>`;
+  }
   if (!pro && sel.length > rows.length) h += `<div class="locked">${esc(tf('more', { n: sel.length - rows.length }))}</div>`;
   if (!pro) h += `<div class="wm">${esc(T.brand)}</div>`;
   return h;
