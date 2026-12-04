@@ -1,5 +1,5 @@
 // ChatExhibit app. Everything runs locally in the browser.
-const CONFIG = { PAYMENT_LINK: 'https://buy.stripe.com/9B628s14N8d70e3ffd8E', PREVIEW_ROWS: 15, PRICE: '€9' };
+const CONFIG = { PAYMENT_LINK: 'https://buy.stripe.com/REPLACE_ME', PREVIEW_ROWS: 15, PRICE: '€9' };
 const T = window.I18N; const LANG = document.documentElement.lang;
 const $ = s => document.querySelector(s);
 let chat = null, media = new Map(), mediaHash = new Map(), file = { name: '', size: 0, sha: '' };
@@ -110,6 +110,7 @@ function renderExhibit(pro) {
    <tr><th>${esc(T.messages)}</th><td>${tf('selOf', { n: sel.length, t: total })}${sel.length ? ` · ${ref(sel[0].n)} – ${ref(sel[sel.length - 1].n)}` : ''}</td></tr>
    <tr><th>${esc(T.sourceFile)}</th><td>${esc(file.name || 'sample')} (${file.size.toLocaleString(LANG)} bytes)</td></tr>
    <tr><th>SHA-256</th><td class="mono">${file.sha || '-'}</td></tr>
+   <tr><th>${esc(T.verify || 'Verify')}</th><td>martincrescenzo-dotcom.github.io/chatexhibit/verify.html</td></tr>
    <tr><th>${esc(T.generated)}</th><td>${new Date().toLocaleString(LANG)}</td></tr></table>
    <p class="note">${esc(T.coverNote)}</p></div>
   <table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.date)}</th><th>${esc(T.time)}</th><th>${esc(T.sender)}</th><th>${esc(T.message)}</th></tr></thead><tbody>`;

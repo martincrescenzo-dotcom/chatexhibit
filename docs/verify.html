@@ -1,0 +1,16 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify a chat export SHA-256 hash (free, offline) | ChatExhibit</title><meta name="description" content="Received a chat exhibit (WhatsApp, Telegram, iMessage...)? Drop the original export file here to check its SHA-256 against the hash printed on the exhibit. Runs in your browser, nothing is uploaded."><link rel="canonical" href="https://martincrescenzo-dotcom.github.io/chatexhibit/verify.html"><link rel="stylesheet" href="style.css"></head><body><main><div class="card">
+<h1>Verify a chat export (SHA-256)</h1>
+<p>Got a ChatExhibit transcript or any document listing a SHA-256 hash? Drop the original file below (the WhatsApp .txt/.zip, Telegram result.json, an attachment, etc.). Its SHA-256 is computed <b>in your browser</b>; the file is never uploaded.</p>
+<p><label>Expected SHA-256 (optional, paste from the exhibit):<br><input id="exp" style="width:100%;font-family:monospace" placeholder="64 hex characters"></label></p>
+<p><input type="file" id="f" multiple></p>
+<table class="tx"><thead><tr><th>File</th><th>Bytes</th><th>SHA-256</th><th>Match</th></tr></thead><tbody id="out"></tbody></table>
+<p class="note">A match proves the file is bit-for-bit identical to the one that was hashed. It does not by itself prove who wrote the messages.</p>
+<p>Need to turn a chat export into a numbered, court-ready PDF exhibit with this hash on the cover? <a href="https://martincrescenzo-dotcom.github.io/chatexhibit/">Try ChatExhibit</a> (free preview, Exhibit edition 9 EUR one-time).</p>
+<p><a href="https://martincrescenzo-dotcom.github.io/chatexhibit/legal.html">Legal / Privacy</a></p></div></main>
+<script>
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('f').onchange=async e=>{const out=document.getElementById('out');out.innerHTML='';const exp=document.getElementById('exp').value.trim().toLowerCase();
+for(const f of e.target.files){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const m=exp?(h===exp?'<b style="color:#1a7f37">MATCH</b>':'<b style="color:#c62828">no match</b>'):'-';
+out.insertAdjacentHTML('beforeend','<tr><td>'+esc(f.name)+'</td><td>'+f.size.toLocaleString()+'</td><td class="mono" style="word-break:break-all">'+h+'</td><td>'+m+'</td></tr>');}};
+</script></body></html>

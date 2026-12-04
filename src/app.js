@@ -110,6 +110,7 @@ function renderExhibit(pro) {
    <tr><th>${esc(T.messages)}</th><td>${tf('selOf', { n: sel.length, t: total })}${sel.length ? ` · ${ref(sel[0].n)} – ${ref(sel[sel.length - 1].n)}` : ''}</td></tr>
    <tr><th>${esc(T.sourceFile)}</th><td>${esc(file.name || 'sample')} (${file.size.toLocaleString(LANG)} bytes)</td></tr>
    <tr><th>SHA-256</th><td class="mono">${file.sha || '-'}</td></tr>
+   <tr><th>${esc(T.verify || 'Verify')}</th><td>martincrescenzo-dotcom.github.io/chatexhibit/verify.html</td></tr>
    <tr><th>${esc(T.generated)}</th><td>${new Date().toLocaleString(LANG)}</td></tr></table>
    <p class="note">${esc(T.coverNote)}</p></div>
   <table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.date)}</th><th>${esc(T.time)}</th><th>${esc(T.sender)}</th><th>${esc(T.message)}</th></tr></thead><tbody>`;

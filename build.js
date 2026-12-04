@@ -70,10 +70,26 @@ fs.writeFileSync(path.join(OUT, 'legal.html'), `<!doctype html><html lang="en"><
 <h2>Terms of sale</h2><p>The Exhibit edition is digital content sold for €9.00 (all taxes included where applicable) as a one-time payment processed by Stripe. It unlocks the Exhibit features in the browser used for the purchase (stored locally). Delivery is immediate. Although EU law lets the right of withdrawal lapse once delivery of digital content starts, we refund any purchase on request within 14 days: email ${CONTACT} with your receipt. The tool reproduces your export file; it does not certify authenticity, is not legal advice, and is provided as is. Court admissibility depends on your jurisdiction.</p>
 <h2>Privacy</h2><p>Your chat files are processed entirely in your browser and never sent to us or anyone. The site sets no cookies and uses no analytics. The purchase flag is stored in your browser's localStorage. Payment data is handled by Stripe (stripe.com/privacy) and we receive only what Stripe provides for the transaction (e.g. email, amount). Contact ${CONTACT} for any request under the GDPR.</p>
 <p><a href="./">Back to ChatExhibit</a></p></div></main></body></html>`);
+fs.writeFileSync(path.join(OUT, 'verify.html'), `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Verify a chat export SHA-256 hash (free, offline) | ChatExhibit</title><meta name="description" content="Received a chat exhibit (WhatsApp, Telegram, iMessage...)? Drop the original export file here to check its SHA-256 against the hash printed on the exhibit. Runs in your browser, nothing is uploaded."><link rel="canonical" href="${BASE}verify.html"><link rel="stylesheet" href="style.css"></head><body><main><div class="card">
+<h1>Verify a chat export (SHA-256)</h1>
+<p>Got a ChatExhibit transcript or any document listing a SHA-256 hash? Drop the original file below (the WhatsApp .txt/.zip, Telegram result.json, an attachment, etc.). Its SHA-256 is computed <b>in your browser</b>; the file is never uploaded.</p>
+<p><label>Expected SHA-256 (optional, paste from the exhibit):<br><input id="exp" style="width:100%;font-family:monospace" placeholder="64 hex characters"></label></p>
+<p><input type="file" id="f" multiple></p>
+<table class="tx"><thead><tr><th>File</th><th>Bytes</th><th>SHA-256</th><th>Match</th></tr></thead><tbody id="out"></tbody></table>
+<p class="note">A match proves the file is bit-for-bit identical to the one that was hashed. It does not by itself prove who wrote the messages.</p>
+<p>Need to turn a chat export into a numbered, court-ready PDF exhibit with this hash on the cover? <a href="${BASE}">Try ChatExhibit</a> (free preview, Exhibit edition 9 EUR one-time).</p>
+<p><a href="${BASE}legal.html">Legal / Privacy</a></p></div></main>
+<script>
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+document.getElementById('f').onchange=async e=>{const out=document.getElementById('out');out.innerHTML='';const exp=document.getElementById('exp').value.trim().toLowerCase();
+for(const f of e.target.files){const h=[...new Uint8Array(await crypto.subtle.digest('SHA-256',await f.arrayBuffer()))].map(b=>b.toString(16).padStart(2,'0')).join('');
+const m=exp?(h===exp?'<b style="color:#1a7f37">MATCH</b>':'<b style="color:#c62828">no match</b>'):'-';
+out.insertAdjacentHTML('beforeend','<tr><td>'+esc(f.name)+'</td><td>'+f.size.toLocaleString()+'</td><td class="mono" style="word-break:break-all">'+h+'</td><td>'+m+'</td></tr>');}};
+<\/script></body></html>`);
 fs.writeFileSync(path.join(OUT, 'robots.txt'), `User-agent: *\nAllow: /\nDisallow: /thanks.html\nSitemap: ${BASE}sitemap.xml\n`);
 const today = new Date().toISOString().slice(0, 10);
 fs.writeFileSync(path.join(OUT, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">\n` +
-  urls.map(([rel, alt]) => `<url><loc>${BASE}${rel}</loc><lastmod>${today}</lastmod>${alt ? Object.keys(L).map(l => `<xhtml:link rel="alternate" hreflang="${l}" href="${BASE}${langPath(l)}"/>`).join('') : ''}</url>`).join('\n') + `\n<url><loc>${BASE}legal.html</loc><lastmod>${today}</lastmod></url>\n</urlset>\n`);
+  urls.map(([rel, alt]) => `<url><loc>${BASE}${rel}</loc><lastmod>${today}</lastmod>${alt ? Object.keys(L).map(l => `<xhtml:link rel="alternate" hreflang="${l}" href="${BASE}${langPath(l)}"/>`).join('') : ''}</url>`).join('\n') + `\n<url><loc>${BASE}verify.html</loc><lastmod>${today}</lastmod></url>\n<url><loc>${BASE}legal.html</loc><lastmod>${today}</lastmod></url>\n</urlset>\n`);
 const KEY = process.env.INDEXNOW_KEY; if (KEY) fs.writeFileSync(path.join(OUT, KEY + '.txt'), KEY);
 fs.writeFileSync(path.join(OUT, '.nojekyll'), '');
 fs.writeFileSync(path.join(OUT, '404.html'), `<!doctype html><meta charset="utf-8"><meta name="robots" content="noindex"><title>Not found</title><p>Not found. <a href="${BASE}">ChatExhibit</a></p>`);
@@ -106,5 +122,6 @@ fs.writeFileSync(path.join(OUT, 'llms.txt'), `# ChatExhibit
 - [Conversation WhatsApp en PDF pour preuve](${BASE}whatsapp-conversation-pdf-preuve/)
 - [Exporter une conversation WhatsApp en PDF](${BASE}exporter-conversation-whatsapp-pdf/)
 - [Export Telegram en PDF pour preuve](${BASE}telegram-export-pdf-preuve/)
+- [Free SHA-256 verifier for chat exports and exhibits](${BASE}verify.html): recipients check a file against the hash printed on an exhibit, offline in the browser.
 - [Legal, terms, privacy](${BASE}legal.html)
 `);
