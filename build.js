@@ -1,7 +1,7 @@
 const fs = require('fs'), path = require('path');
 const L = require('./i18n.js');
 const BASE = 'https://martincrescenzo-dotcom.github.io/chatexhibit/';
-const PAYMENT_LINK = process.env.PAYMENT_LINK || 'https://buy.stripe.com/REPLACE_ME';
+const PAYMENT_LINK = process.env.PAYMENT_LINK || 'https://buy.stripe.com/9B628s14N8d70e3ffd8E';
 const CONTACT = 'martin.crescenzo@gmail.com';
 const OUT = path.join(__dirname, 'dist'); fs.rmSync(OUT, { recursive: true, force: true }); fs.mkdirSync(OUT);
 const langPath = l => l === 'en' ? '' : l + '/';
