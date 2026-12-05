@@ -1,5 +1,5 @@
 // ChatExhibit app. Everything runs locally in the browser.
-const CONFIG = { PAYMENT_LINK: 'https://buy.stripe.com/REPLACE_ME', PREVIEW_ROWS: 15, PRICE: '€9' };
+const CONFIG = { PAYMENT_LINK: 'https://buy.stripe.com/9B628s14N8d70e3ffd8E', PREVIEW_ROWS: 15, PRICE: '€9' };
 const T = window.I18N; const LANG = document.documentElement.lang;
 const $ = s => document.querySelector(s);
 let chat = null, media = new Map(), mediaHash = new Map(), file = { name: '', size: 0, sha: '' };
