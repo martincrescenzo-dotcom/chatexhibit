@@ -1,0 +1,16 @@
+[
+ {"title": "Older chat", "create_time": 1700000000.0, "update_time": 1700000100.0, "current_node": "a2", "mapping": {
+   "r0": {"id": "r0", "message": null, "parent": null, "children": ["a1"]},
+   "a1": {"id": "a1", "message": {"author": {"role": "user"}, "create_time": 1700000001.0, "content": {"content_type": "text", "parts": ["Old question"]}}, "parent": "r0", "children": ["a2"]},
+   "a2": {"id": "a2", "message": {"author": {"role": "assistant"}, "create_time": 1700000002.0, "content": {"content_type": "text", "parts": ["Old answer"]}}, "parent": "a1", "children": []}}},
+ {"title": "Deposit dispute notes", "create_time": 1710000000.0, "update_time": 1710000500.0, "current_node": "n7", "mapping": {
+   "n0": {"id": "n0", "message": {"id": "n0", "author": {"role": "system"}, "create_time": null, "content": {"content_type": "text", "parts": [""]}}, "parent": null, "children": ["n1"]},
+   "n1": {"id": "n1", "message": {"author": {"role": "user"}, "create_time": 1710000001.0, "content": {"content_type": "user_editable_context", "user_profile": "x"}, "metadata": {"is_visually_hidden_from_conversation": true}}, "parent": "n0", "children": ["n2"]},
+   "n2": {"id": "n2", "message": {"author": {"role": "user"}, "create_time": 1710000010.0, "content": {"content_type": "text", "parts": ["Draft question that was edited away"]}}, "parent": "n1", "children": ["n3"]},
+   "n3": {"id": "n3", "message": {"author": {"role": "assistant"}, "create_time": 1710000011.0, "content": {"content_type": "text", "parts": ["Answer to the discarded branch"]}}, "parent": "n2", "children": []},
+   "n4": {"id": "n4", "message": {"author": {"role": "user"}, "create_time": 1710000020.0, "content": {"content_type": "multimodal_text", "parts": [{"content_type": "image_asset_pointer", "asset_pointer": "file-service://file-ABC123"}, "Did the landlord confirm the 800 EUR deposit?"]}}, "parent": "n1", "children": ["n5"]},
+   "n5": {"id": "n5", "message": {"author": {"role": "assistant"}, "create_time": 1710000025.0, "recipient": "python", "content": {"content_type": "code", "text": "print(800)"}}, "parent": "n4", "children": ["n6"]},
+   "n6": {"id": "n6", "message": {"author": {"role": "tool", "name": "python"}, "create_time": 1710000026.0, "content": {"content_type": "execution_output", "text": "800"}}, "parent": "n5", "children": ["n8"]},
+   "n8": {"id": "n8", "message": {"author": {"role": "assistant"}, "create_time": 1710000030.0, "content": {"content_type": "text", "parts": [""]}}, "parent": "n6", "children": ["n7"]},
+   "n7": {"id": "n7", "message": {"author": {"role": "assistant"}, "create_time": 1710000040.0, "content": {"content_type": "text", "parts": ["Keep the written confirmation and the bank transfer receipt."]}}, "parent": "n8", "children": []}}}
+]

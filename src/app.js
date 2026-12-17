@@ -18,10 +18,13 @@ async function loadFile(f) {
   if (/\.zip$/i.test(f.name)) {
     const zip = await JSZip.loadAsync(buf);
     const files = Object.values(zip.files).filter(z => !z.dir); let main_ = null;
+    const convZ = files.find(z => /(^|\/)conversations\.json$/i.test(z.name)); // ChatGPT / Claude data export
     const slackMeta = /(^|\/)(users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs)\.json$/i;
     const usersZ = files.find(z => /(^|\/)users\.json$/i.test(z.name));
     const slackJsons = files.filter(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name));
-    if (usersZ && slackJsons.length) {
+    if (convZ) {
+      text = await convZ.async('string'); name = convZ.name; main_ = convZ;
+    } else if (usersZ && slackJsons.length) {
       let users; try { users = JSON.parse(await usersZ.async('string')); } catch (e) { users = []; }
       const messages = [];
       const chans = new Set();
@@ -55,12 +58,31 @@ function setChat(text, name) {
   try { chat = ChatParsers.detect(text, name); } catch (e) { chat = null; }
   if (!chat || !chat.messages.length) return alert(T.notChat);
   $('#opts').hidden = false;
+  setupConversations(chat);
+  fillSenders();
+  $('#opts').scrollIntoView({ behavior: 'smooth' });
+}
+function fillSenders() {
   $('#me').innerHTML = chat.senders.map(s => `<option>${esc(s)}</option>`).join('');
   $('#me').selectedIndex = Math.max(0, chat.senders.length - 1);
   $('#who').innerHTML = `<option value="">${esc(T.all)}</option>` + chat.senders.map(s => `<option>${esc(s)}</option>`).join('');
   $('#stats').textContent = tf('stats', { src: chat.source, n: chat.messages.length, p: chat.senders.length, m: new Set(media.values()).size });
   render();
-  $('#opts').scrollIntoView({ behavior: 'smooth' });
+}
+// ChatGPT / Claude exports contain many conversations: default = most recent, optional picker.
+let convList = null;
+function setupConversations(parsed) {
+  convList = parsed.conversations && parsed.conversations.length > 1 ? parsed.conversations : null;
+  let box = $('#convPick');
+  if (!convList) { if (box) box.hidden = true; return; }
+  if (!box) {
+    box = document.createElement('div'); box.id = 'convPick'; box.className = 'row';
+    box.innerHTML = `<label>${esc(T.conversation || 'Conversation')} <select id="conv"></select></label>`;
+    $('#stats').after(box);
+    $('#conv').onchange = () => { const keep = convList; chat = keep[+$('#conv').value].chat; convList = keep; ['#from', '#to', '#kw'].forEach(s => $(s).value = ''); fillSenders(); };
+  }
+  box.hidden = false;
+  $('#conv').innerHTML = convList.map((c, i) => `<option value="${i}">${esc(c.title)}${c.date ? ' · ' + dfmt(c.date) : ''}</option>`).join('');
 }
 function attHtml(m, small) {
   let b = '';

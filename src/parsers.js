@@ -1,4 +1,4 @@
-// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), LINE (txt), KakaoTalk (txt/csv). Pure, no DOM.
+// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), LINE (txt), KakaoTalk (txt/csv), ChatGPT / Claude data exports (conversations.json or zip). Pure, no DOM.
 (function (root) {
   const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
   const norm = t => t.replace(/\r\n?/g, '\n').replace(BIDI, '');
@@ -276,10 +276,110 @@
     return Array.isArray(d.users) && d.messages.length === 0;
   };
 
+  // ---------- ChatGPT / Claude data exports (conversations.json, or the export .zip) ----------
+  // A conversations.json holds many conversations: each parsed result carries .conversations [{title, date, chat}],
+  // the default being the most recent one; the app lets the user pick another.
+  const tsDate = v => { if (v === null || v === undefined || v === '') return null; if (typeof v === 'number') return new Date(v > 1e12 ? v : v * 1000); const n = Number(v); if (!isNaN(n) && /^\d+(\.\d+)?$/.test(String(v))) return new Date(n > 1e12 ? n : n * 1000); const d = new Date(v); return isNaN(d) ? null : d; };
+  function packConversations(convs, source) {
+    convs = convs.filter(c => c.chat.messages.length);
+    if (!convs.length) return finish([], source);
+    convs.sort((a, b) => (b.date || 0) - (a.date || 0));
+    const top = convs[0].chat;
+    top.conversations = convs.map(c => ({ title: c.title, date: c.date, chat: c.chat }));
+    top.title = convs[0].title;
+    return top;
+  }
+  function gptText(c) {
+    if (!c) return { text: '', att: null, ct: '' };
+    const ct = c.content_type || 'text';
+    let att = null; const t = [];
+    if (Array.isArray(c.parts)) {
+      for (const p of c.parts) {
+        if (typeof p === 'string') { if (p) t.push(p); }
+        else if (p && typeof p === 'object') {
+          if (p.content_type === 'image_asset_pointer' || p.asset_pointer) att = String(p.asset_pointer || '').replace(/^.*:\/\//, '') || 'image';
+          else if (typeof p.text === 'string' && p.text) t.push(p.text);
+        }
+      }
+    } else if (typeof c.text === 'string') t.push(c.text);
+    else if (typeof c.result === 'string') t.push(c.result);
+    let text = t.join('\n');
+    if (ct === 'user_editable_context') text = '';
+    return { text, att, ct };
+  }
+  const isChatGPTConv = c => c && typeof c === 'object' && c.mapping && typeof c.mapping === 'object' && !Array.isArray(c.mapping);
+  const isChatGPT = d => Array.isArray(d) ? d.length > 0 && d.some(isChatGPTConv) : isChatGPTConv(d);
+  function parseChatGPT(data) {
+    data = typeof data === 'string' ? JSON.parse(data) : data;
+    const list = Array.isArray(data) ? data.filter(isChatGPTConv) : [data];
+    return packConversations(list.map((c, i) => { const chat = parseChatGPTOne(c); return { title: c.title || ('Conversation ' + (i + 1)), date: tsDate(c.update_time || c.create_time) || (chat.messages.length ? chat.messages[chat.messages.length - 1].date : null), chat }; }), 'ChatGPT');
+  }
+  function parseChatGPTOne(conv) {
+    const map = conv.mapping || {};
+    // active branch: from current_node back to the root; fallback: follow the last child from the root
+    const chain = [];
+    if (conv.current_node && map[conv.current_node]) {
+      let id = conv.current_node, guard = 0;
+      while (id && map[id] && guard++ < 100000) { chain.push(map[id]); id = map[id].parent; }
+      chain.reverse();
+    } else {
+      let id = Object.keys(map).find(k => !map[k].parent) || Object.keys(map)[0], guard = 0;
+      while (id && map[id] && guard++ < 100000) { chain.push(map[id]); const ch = map[id].children || []; id = ch[ch.length - 1]; }
+    }
+    const out = []; let lastDate = tsDate(conv.create_time) || new Date(0);
+    for (const node of chain) {
+      const m0 = node.message; if (!m0) continue;
+      const role = (m0.author && m0.author.role) || '';
+      const md = m0.metadata || {};
+      const { text, att, ct } = gptText(m0.content);
+      if (md.is_visually_hidden_from_conversation) continue;
+      if (role === 'system' || role === 'tool') continue;
+      if (m0.recipient && m0.recipient !== 'all') continue; // tool calls (browser, python, ...)
+      if (ct === 'thoughts' || ct === 'reasoning_recap' || ct === 'model_editable_context' || ct === 'user_editable_context') continue;
+      let body = text;
+      if (ct === 'code' && body) body = '```\n' + body + '\n```';
+      if (!body.trim() && !att) continue;
+      const d = tsDate(m0.create_time) || lastDate; lastDate = d;
+      const sender = role === 'user' ? 'You' : role === 'assistant' ? 'ChatGPT' : (role || 'Unknown');
+      const m = msg(d, sender, body);
+      if (att) { m.attachment = att; }
+      out.push(m);
+    }
+    return finish(out, 'ChatGPT');
+  }
+
+  const isClaudeConv = c => c && typeof c === 'object' && Array.isArray(c.chat_messages);
+  const isClaude = d => Array.isArray(d) ? d.length > 0 && d.some(isClaudeConv) && !d.some(isChatGPTConv) : isClaudeConv(d);
+  function parseClaude(data) {
+    data = typeof data === 'string' ? JSON.parse(data) : data;
+    const list = Array.isArray(data) ? data.filter(isClaudeConv) : [data];
+    return packConversations(list.map((c, i) => { const chat = parseClaudeOne(c); return { title: c.name || ('Conversation ' + (i + 1)), date: tsDate(c.updated_at || c.created_at) || (chat.messages.length ? chat.messages[chat.messages.length - 1].date : null), chat }; }), 'Claude');
+  }
+  function parseClaudeOne(conv) {
+    const out = []; let lastDate = tsDate(conv.created_at) || new Date(0);
+    for (const t of conv.chat_messages || []) {
+      let text = typeof t.text === 'string' ? t.text : '';
+      const atts = [];
+      if (Array.isArray(t.content)) {
+        const parts = t.content.filter(p => p && p.type === 'text' && typeof p.text === 'string').map(p => p.text);
+        if (parts.join('').trim() || !text) text = parts.join('\n\n');
+      }
+      for (const a of [].concat(t.attachments || [], t.files || [])) if (a) atts.push(a.file_name || a.name || 'attachment');
+      if (!(text || '').trim() && !atts.length) continue;
+      const d = tsDate(t.created_at) || lastDate; lastDate = d;
+      const sender = t.sender === 'human' ? 'You' : t.sender === 'assistant' ? 'Claude' : (t.sender || 'Unknown');
+      const m = msg(d, sender, text || '');
+      if (atts.length) { m.attachment = atts[0]; if (!m.text) m.text = atts.join(', '); }
+      out.push(m);
+    }
+    out.sort((a, b) => a.date - b.date);
+    return finish(out, 'Claude');
+  }
+
   function detect(text, name) {
     name = name || '';
     const t = norm(text).trimStart();
-    if (/\.json$/i.test(name) || t.startsWith('{')) { const d = JSON.parse(t); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
+    if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { const d = JSON.parse(t); if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
     if (/^"?AuthorID"?,"?Author"?,"?Date"?,"?Content"?/i.test(t)) return parseDiscordCsv(t);
     const head = t.slice(0, 4000);
     if (/^\uFEFF?"?Chat Session"?,"?Message Date"?/i.test(t)) return parseIMazingCsv(t);
@@ -291,6 +391,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);
