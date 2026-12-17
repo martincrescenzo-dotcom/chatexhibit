@@ -41,6 +41,8 @@ Claude: Settings → Privacy → Export data; load the zip you receive by email,
 - Export Claude conversations to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/claude-conversation-to-pdf/
 - Exporter une conversation ChatGPT ou Claude en PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-chatgpt-pdf/
 - iPhone iMessage / SMS to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-to-pdf/
+- SMS / iMessage en PDF pour preuve: https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-sms-preuve-pdf/
+- Messenger / Instagram en PDF pour preuve: https://martincrescenzo-dotcom.github.io/chatexhibit/messenger-instagram-preuve-pdf/
 - Conversation WhatsApp en PDF pour preuve: https://martincrescenzo-dotcom.github.io/chatexhibit/whatsapp-conversation-pdf-preuve/
 - Exporter une conversation WhatsApp en PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-whatsapp-pdf/
 - Export Telegram en PDF pour preuve: https://martincrescenzo-dotcom.github.io/chatexhibit/telegram-export-pdf-preuve/

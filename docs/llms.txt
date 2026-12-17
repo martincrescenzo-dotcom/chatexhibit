@@ -33,6 +33,8 @@
 - [iPhone iMessage / SMS to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-to-pdf/): export with imessage-exporter (.txt) or iMazing (.csv) first.
 - [Exporter une conversation ChatGPT ou Claude en PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-chatgpt-pdf/)
 - [Conversation WhatsApp en PDF pour preuve](https://martincrescenzo-dotcom.github.io/chatexhibit/whatsapp-conversation-pdf-preuve/)
+- [SMS / iMessage en PDF pour preuve (prud’hommes, JAF, litige)](https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-sms-preuve-pdf/)
+- [Messenger / Instagram en PDF pour preuve (harcèlement, litige)](https://martincrescenzo-dotcom.github.io/chatexhibit/messenger-instagram-preuve-pdf/)
 - [Exporter une conversation WhatsApp en PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-whatsapp-pdf/)
 - [Export Telegram en PDF pour preuve](https://martincrescenzo-dotcom.github.io/chatexhibit/telegram-export-pdf-preuve/)
 - [Free SHA-256 verifier for chat exports and exhibits](https://martincrescenzo-dotcom.github.io/chatexhibit/verify.html): recipients check a file against the hash printed on an exhibit, offline in the browser.
