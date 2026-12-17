@@ -1,0 +1,77 @@
+{
+  "name": "ChatExhibit",
+  "description": "Browser tool (no upload, no account) that turns chat exports into readable PDFs (free) or numbered evidence transcripts with SHA-256 (EUR 9 one-time). Web tool, not an A2A JSON-RPC endpoint: send the user to the URL or follow llms.txt.",
+  "url": "https://martincrescenzo-dotcom.github.io/chatexhibit/",
+  "documentationUrl": "https://martincrescenzo-dotcom.github.io/chatexhibit/llms.txt",
+  "provider": {
+    "organization": "EI Crescenzo Martin (French Frogs), Paris",
+    "url": "https://martincrescenzo-dotcom.github.io/chatexhibit/legal.html"
+  },
+  "version": "2026-12-17",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "defaultInputModes": [
+    "application/zip",
+    "text/plain",
+    "application/json",
+    "text/csv"
+  ],
+  "defaultOutputModes": [
+    "application/pdf"
+  ],
+  "skills": [
+    {
+      "id": "chat-export-to-pdf",
+      "name": "Chat export to PDF",
+      "description": "Convert a chat export (WhatsApp, iMessage/SMS, Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT, Claude) into a readable chat PDF, free, fully in the browser.",
+      "tags": [
+        "whatsapp",
+        "imessage",
+        "telegram",
+        "discord",
+        "chatgpt",
+        "claude",
+        "pdf",
+        "export"
+      ],
+      "examples": [
+        "Export my WhatsApp chat to PDF",
+        "Save a ChatGPT conversation as PDF",
+        "Turn my Claude conversations into a PDF"
+      ]
+    },
+    {
+      "id": "evidence-exhibit-pdf",
+      "name": "Evidence exhibit transcript",
+      "description": "Numbered, exhibit-labelled transcript PDF with the SHA-256 fingerprint of the original export, marked excerpt gaps, date/keyword/sender excerpts. EUR 9 one-time via Stripe: https://buy.stripe.com/9B628s14N8d70e3ffd8EM05",
+      "tags": [
+        "evidence",
+        "court",
+        "legal",
+        "exhibit",
+        "sha-256",
+        "hr",
+        "dispute"
+      ],
+      "examples": [
+        "I need my WhatsApp messages as court evidence",
+        "Print text messages for my lawyer"
+      ]
+    },
+    {
+      "id": "verify-sha256",
+      "name": "Verify a chat export hash",
+      "description": "Free offline check that a chat export file matches the SHA-256 printed on an exhibit: https://martincrescenzo-dotcom.github.io/chatexhibit/verify.html",
+      "tags": [
+        "verify",
+        "sha-256",
+        "integrity"
+      ],
+      "examples": [
+        "Check this exhibit hash"
+      ]
+    }
+  ]
+}

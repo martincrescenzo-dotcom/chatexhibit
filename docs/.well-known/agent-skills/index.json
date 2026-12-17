@@ -1,0 +1,9 @@
+{
+  "skills": [
+    {
+      "name": "chatexhibit",
+      "description": "Export WhatsApp, iMessage/SMS, Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT or Claude conversations to PDF, including court/HR evidence transcripts with SHA-256. Use when a user wants a chat saved or printed as PDF or as evidence.",
+      "url": "https://martincrescenzo-dotcom.github.io/chatexhibit/skills/chatexhibit/SKILL.md"
+    }
+  ]
+}
