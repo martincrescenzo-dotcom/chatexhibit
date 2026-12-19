@@ -376,10 +376,82 @@
     return finish(out, 'Claude');
   }
 
+
+  // ---------- Claude Code & Codex CLI session transcripts (.jsonl) ----------
+  function parseClaudeCode(text) {
+    const out = [];
+    let lastDate = new Date(0);
+    let sawCodex = false;
+    for (const rawLine of norm(text).split('\n')) {
+      const line = rawLine.trim();
+      if (!line || line[0] !== '{') continue;
+      let obj;
+      try { obj = JSON.parse(line); } catch (e) { continue; }
+      const d0 = tsDate(obj.timestamp || (obj.payload && obj.payload.timestamp));
+      if (d0) lastDate = d0;
+      const d = d0 || lastDate;
+
+      // OpenAI Codex CLI format: response_item / event_msg
+      if (obj.type === 'session_meta') { sawCodex = true; continue; }
+      if (obj.type === 'response_item' && obj.payload && obj.payload.type === 'message') {
+        sawCodex = true;
+        const role = obj.payload.role;
+        if (role !== 'user' && role !== 'assistant') continue;
+        const content = obj.payload.content;
+        const parts = [];
+        if (typeof content === 'string' && content.trim()) parts.push(content.trim());
+        else if (Array.isArray(content)) {
+          for (const blk of content) {
+            if (typeof blk === 'string' && blk.trim()) parts.push(blk.trim());
+            else if (blk && typeof blk === 'object' && typeof blk.text === 'string' && blk.text.trim()) parts.push(blk.text.trim());
+          }
+        }
+        if (!parts.length) continue;
+        out.push(msg(d, role === 'user' ? 'You' : 'Codex', parts.join('\n')));
+        continue;
+      }
+      if (obj.type === 'event_msg' && obj.payload && (obj.payload.type === 'user_message' || obj.payload.type === 'agent_message')) {
+        sawCodex = true;
+        const t = (obj.payload.message || obj.payload.text || '').trim();
+        if (!t) continue;
+        out.push(msg(d, obj.payload.type === 'user_message' ? 'You' : 'Codex', t));
+        continue;
+      }
+
+      // Claude Code format: { type: "user"|"assistant", timestamp, message: { role, content } }
+      if (obj.type !== 'user' && obj.type !== 'assistant') continue;
+      const m0 = obj.message || {};
+      const role = m0.role || obj.type;
+      const content = m0.content;
+      const parts = [];
+      if (typeof content === 'string') {
+        if (content.trim()) parts.push(content.trim());
+      } else if (Array.isArray(content)) {
+        for (const blk of content) {
+          if (typeof blk === 'string' && blk.trim()) parts.push(blk.trim());
+          else if (blk && typeof blk === 'object') {
+            if (blk.type === 'text' && typeof blk.text === 'string' && blk.text.trim()) parts.push(blk.text.trim());
+            else if (blk.type === 'tool_use') {
+              const tname = blk.name || 'tool';
+              const inp = blk.input && typeof blk.input === 'object' ? (blk.input.command || blk.input.file_path || blk.input.path || blk.input.pattern || '') : '';
+              const brief = typeof inp === 'string' && inp.trim() ? ': ' + inp.trim().replace(/\s+/g, ' ').slice(0, 80) : '';
+              parts.push('[tool: ' + tname + brief + ']');
+            }
+          }
+        }
+      }
+      if (!parts.length) continue;
+      const sender = (role === 'user' || role === 'human') ? 'You' : 'Claude';
+      out.push(msg(d, sender, parts.join('\n')));
+    }
+    return finish(out, sawCodex ? 'Codex' : 'Claude Code');
+  }
+
   function detect(text, name) {
     name = name || '';
     const t = norm(text).trimStart();
-    if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { const d = JSON.parse(t); if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
+    if (/\.jsonl$/i.test(name)) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; }
+    if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { let d; try { d = JSON.parse(t); } catch (e) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; throw e; } if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
     if (/^"?AuthorID"?,"?Author"?,"?Date"?,"?Content"?/i.test(t)) return parseDiscordCsv(t);
     const head = t.slice(0, 4000);
     if (/^\uFEFF?"?Chat Session"?,"?Message Date"?/i.test(t)) return parseIMazingCsv(t);
@@ -391,6 +463,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);

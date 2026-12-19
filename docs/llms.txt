@@ -39,3 +39,5 @@
 - [Export Telegram en PDF pour preuve](https://martincrescenzo-dotcom.github.io/chatexhibit/telegram-export-pdf-preuve/)
 - [Free SHA-256 verifier for chat exports and exhibits](https://martincrescenzo-dotcom.github.io/chatexhibit/verify.html): recipients check a file against the hash printed on an exhibit, offline in the browser.
 - [Legal, terms, privacy](https://martincrescenzo-dotcom.github.io/chatexhibit/legal.html)
+
+- Claude Code & Codex .jsonl transcript to PDF & Markdown: https://martincrescenzo-dotcom.github.io/chatexhibit/claude-code-transcript-to-pdf/

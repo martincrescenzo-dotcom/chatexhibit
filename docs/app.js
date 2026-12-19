@@ -40,12 +40,12 @@ async function loadFile(f) {
       if (chans.size < 2) messages.forEach(m => { delete m.__channel; });
       text = JSON.stringify({ users, messages }); name = 'slack-export.json';
     } else {
-      const main = files.find(z => /result\.json$/i.test(z.name)) || files.find(z => /message_1\.json$/i.test(z.name)) || files.find(z => /messages\.json$/i.test(z.name)) || files.find(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name)) || files.find(z => /\.json$/i.test(z.name)) || files.find(z => /\.(txt|csv)$/i.test(z.name));
+      const main = files.find(z => /result\.json$/i.test(z.name)) || files.find(z => /message_1\.json$/i.test(z.name)) || files.find(z => /messages\.json$/i.test(z.name)) || files.find(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name)) || files.find(z => /\.json$/i.test(z.name)) || files.find(z => /\.(jsonl|txt|csv)$/i.test(z.name));
       if (!main) return alert(T.notChat);
       text = await main.async('string'); name = main.name; main_ = main;
     }
     for (const z of files) {
-      if (z === main_ || /\.(json|txt|csv)$/i.test(z.name)) continue;
+      if (z === main_ || /\.(jsonl?|txt|csv)$/i.test(z.name)) continue;
       const ab = await z.async('arraybuffer'); const base = z.name.split('/').pop();
       mediaHash.set(base, { size: ab.byteLength, sha: await sha256(ab) });
       if (/\.(jpe?g|png|gif|webp)$/i.test(z.name)) { const u = URL.createObjectURL(new Blob([ab]));
@@ -155,6 +155,32 @@ function renderExhibit(pro) {
   if (!pro) h += `<div class="wm">${esc(T.brand)}</div>`;
   return h;
 }
+function downloadMarkdown() {
+  if (!chat) return;
+  const sel = selection();
+  const lines = [
+    '# ' + chat.source + ' Transcript',
+    '',
+    '- **Source file:** ' + (file.name || 'sample'),
+    '- **SHA-256:** `' + (file.sha || '-') + '`',
+    '- **Messages:** ' + sel.length + ' of ' + chat.messages.length,
+    '',
+    '---',
+    '',
+  ];
+  for (const { m, n } of sel) {
+    const ts = dfmt(m.date) + ' ' + tfmt(m.date);
+    const who = m.sender || T.system || 'System';
+    lines.push('### #' + n + ' · ' + who + ' (' + ts + ')', '', m.text || (m.attachment ? '[' + m.attachment + ']' : ''), '');
+  }
+  const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
+  const u = URL.createObjectURL(blob);
+  const el = document.createElement('a');
+  el.href = u;
+  el.download = (file.name || 'transcript').replace(/\.[^.]+$/, '') + '.md';
+  el.click();
+  setTimeout(() => URL.revokeObjectURL(u), 1000);
+}
 const SAMPLE = `15/03/2024 09:41 - Alex: Hi, can you confirm the deposit of 800 EUR was received?\n15/03/2024 09:52 - Sam: Yes, received yesterday.\n18/03/2024 18:02 - Alex: The heater is still broken, see photo\n18/03/2024 18:02 - Alex: <Media omitted>\n19/03/2024 08:15 - Sam: I will send someone on Friday.\n22/03/2024 19:40 - Alex: Nobody came today.\n25/03/2024 10:03 - Sam: Sorry, next week then.`;
 (() => {
   $('#file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
@@ -168,5 +194,6 @@ const SAMPLE = `15/03/2024 09:41 - Alex: Hi, can you confirm the deposit of 800 
   $('#buy').href = CONFIG.PAYMENT_LINK;
   $('#buy').onclick = () => localStorage.setItem('cx_ret', location.pathname);
   $('#print').onclick = () => { if (!isPro() && document.querySelector('input[name=mode]:checked').value === 'exhibit') { $('#paywall').scrollIntoView({ behavior: 'smooth' }); } window.print(); };
+  if ($('#print') && !$('#dlMd')) { const b = document.createElement('button'); b.id = 'dlMd'; b.type = 'button'; b.className = 'btn'; b.textContent = 'Download Markdown (.md)'; b.style.marginLeft = '8px'; b.onclick = downloadMarkdown; $('#print').after(b); }
   if (isPro()) $('#planNote').textContent = T.unlocked;
 })();
