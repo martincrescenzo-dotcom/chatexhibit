@@ -1,0 +1,25 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How to check a chat transcript (free, offline)</title><meta name="description" content="Check a chat-export-mcp Markdown transcript against the original chat export. Free, offline, one command."><link rel="canonical" href="https://martincrescenzo-dotcom.github.io/chatexhibit/verify-transcript/"><style>body{font:16px/1.6 system-ui,sans-serif;max-width:44em;margin:2em auto;padding:0 1em}pre{background:#f4f4f4;padding:1em;overflow:auto}</style></head><body>
+<h1>How to check a transcript</h1>
+<p>A Markdown transcript made by chat-export-mcp ends with a footer that holds a SHA-256 hash of the text above it. Anyone, person or agent, can check it for free. Nothing is uploaded.</p>
+<h2>With the original export (the real check)</h2>
+<pre><code>uvx --from git+https://github.com/martincrescenzo-dotcom/chat-export-mcp chat-export-mcp --verify transcript.md original-export.txt
+</code></pre>
+<p>This builds the transcript again from the export and compares the two. The result is <code>matches_source</code> or <code>differs_from_source</code>, with the number of each message that differs. The exit code is 0 for a match and 1 for a difference.</p>
+<h2>With the transcript alone (a weak check)</h2>
+<pre><code>uvx --from git+https://github.com/martincrescenzo-dotcom/chat-export-mcp chat-export-mcp --verify transcript.md
+</code></pre>
+<p>This catches damage in transit and careless edits. It does not catch someone who edits the text and also rewrites the hash. The hash covers every line above the marker line, so <code>sed '/^&lt;!-- chat-export-mcp:/,$d' transcript.md | sha256sum</code> gives the same value.</p>
+<p>For a stronger check, ask the sender for the hash another way, or ask for the original export.</p>
+<p>No <code>uv</code>? Download <a href="https://raw.githubusercontent.com/martincrescenzo-dotcom/chat-export-mcp/main/chat_export_mcp.py">chat_export_mcp.py</a> (one file, Python 3.8+, no packages) and run <code>python3 chat_export_mcp.py --verify ...</code>. In an MCP client, call the <code>verify_transcript</code> tool.</p>
+<h2>What a match does not show</h2>
+<ul>
+<li>who really wrote the messages</li>
+<li>that the export itself is genuine</li>
+<li>that a court will accept it</li>
+</ul>
+<h2>Make one yourself</h2>
+<pre><code>uvx --from git+https://github.com/martincrescenzo-dotcom/chat-export-mcp chat-export-mcp --export-md chat.txt
+</code></pre>
+<p>Add <code>--no-footer</code> to leave the footer out. The transcript holds the full chat text, so check it for secrets before you share it.</p>
+<p>For a numbered PDF with a cover sheet, use <a href="https://martincrescenzo-dotcom.github.io/chatexhibit/">ChatExhibit</a> (free chat PDF; EUR 9 one-time for the Exhibit edition). Its PDF hashes are checked on <a href="https://martincrescenzo-dotcom.github.io/chatexhibit/verify.html">verify.html</a>, not with this tool.</p>
+</body></html>
