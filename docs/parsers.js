@@ -447,6 +447,110 @@
     return finish(out, sawCodex ? 'Codex' : 'Claude Code');
   }
 
+  // ---------- Email (.eml, .mbox, zip of .eml). Input is a binary string: one char per byte. ----------
+  const MAX_DEPTH = 20;
+  const toBytes = s => { const b = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i); return b; };
+  function decodeCharset(bytes, cs) {
+    cs = (cs || '').trim().toLowerCase();
+    if (!cs || cs === 'us-ascii' || cs === 'ascii' || cs === 'utf8') { try { return new TextDecoder('utf-8', { fatal: true }).decode(bytes); } catch (e) { return new TextDecoder('windows-1252').decode(bytes); } }
+    try { return new TextDecoder(cs).decode(bytes); } catch (e) { return new TextDecoder('utf-8').decode(bytes); }
+  }
+  const b64Bytes = s => { s = s.replace(/[^A-Za-z0-9+/]/g, ''); if (s.length % 4 === 1) s = s.slice(0, -1); return toBytes(atob(s)); };
+  const qp = s => s.replace(/=([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)));
+  function decodeWords(s) {
+    s = s.replace(/(=\?[^?\s]+\?[BbQq]\?[^?]*\?=)\s+(?==\?[^?\s]+\?[BbQq]\?)/g, '$1');
+    let out = '', last = 0, run = null; const re = /=\?([^?\s*]+)(?:\*[^?\s]*)?\?([BbQq])\?([^?]*)\?=/g; let m;
+    const flush = () => { if (run) { out += decodeCharset(toBytes(run.b), run.cs); run = null; } };
+    while ((m = re.exec(s))) {
+      if (m.index > last) { flush(); out += decodeCharset(toBytes(s.slice(last, m.index))); }
+      const b = /b/i.test(m[2]) ? String.fromCharCode(...b64Bytes(m[3])) : qp(m[3].replace(/_/g, ' '));
+      if (run && run.cs === m[1].toLowerCase()) run.b += b; else { flush(); run = { cs: m[1].toLowerCase(), b }; }
+      last = re.lastIndex;
+    }
+    flush(); return out + (last < s.length ? decodeCharset(toBytes(s.slice(last))) : '');
+  }
+  function splitPart(raw) {
+    const lead = raw.match(/^\r?\n/), e = lead ? null : raw.match(/\r?\n\r?\n/);
+    const head = lead ? '' : e ? raw.slice(0, e.index) : raw, body = lead ? raw.slice(lead[0].length) : e ? raw.slice(e.index + e[0].length) : '';
+    const h = {};
+    for (const line of head.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/)) { const m = line.match(/^([!-9;-~]+)[ \t]*:\s*(.*)$/); if (m) (h[m[1].toLowerCase()] = h[m[1].toLowerCase()] || []).push(m[2].trim()); }
+    return { h, body };
+  }
+  function params(v) {
+    const p = {}, multi = {};
+    for (const m of (v || '').matchAll(/;\s*([^=;\s]+)\s*=\s*("(?:[^"\\]|\\.)*"|[^;]*)/g)) {
+      const k = m[1].toLowerCase(); let val = m[2].trim(); if (val.startsWith('"')) val = val.slice(1, -1).replace(/\\(.)/g, '$1');
+      const c = k.match(/^([^*]+)\*(\d+)?(\*)?$/);
+      if (c) (multi[c[1]] = multi[c[1]] || []).push({ i: +(c[2] || 0), enc: !c[2] || !!c[3], val }); else p[k] = decodeWords(val);
+    }
+    for (const k in multi) {
+      const segs = multi[k].sort((a, b) => a.i - b.i); let cs = '', bin = '';
+      segs.forEach((s, i) => { let x = s.val; if (s.enc) { if (i === 0) { const q = x.match(/^([^']*)'[^']*'([\s\S]*)$/); if (q) { cs = q[1]; x = q[2]; } } x = x.replace(/%([0-9A-Fa-f]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))); } bin += x; });
+      p[k] = decodeCharset(toBytes(bin), cs);
+    }
+    return p;
+  }
+  const ENT = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", euro: '€', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', ocirc: 'ô', ouml: 'ö', uuml: 'ü', auml: 'ä', szlig: 'ß', ugrave: 'ù', ucirc: 'û', icirc: 'î', iuml: 'ï', ntilde: 'ñ', oacute: 'ó', aacute: 'á', iacute: 'í', uacute: 'ú', rsquo: '’', lsquo: '‘', ldquo: '“', rdquo: '”', laquo: '«', raquo: '»', ndash: '–', mdash: '—', hellip: '…', bull: '•', middot: '·', deg: '°', pound: '£', copy: '©', reg: '®', trade: '™', zwnj: '', shy: '' };
+  const cp = n => { try { return String.fromCodePoint(n); } catch (e) { return '\ufffd'; } };
+  function htmlText(h) {
+    h = h.replace(/<!--[\s\S]*?-->/g, '').replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, '').replace(/\s+/g, ' ')
+      .replace(/<br\s*\/?>/gi, '\n').replace(/<li\b[^>]*>/gi, '\n- ').replace(/<\/(p|div|tr|h[1-6]|ul|ol|table|blockquote)\s*>/gi, '\n').replace(/<\/t[dh]\s*>/gi, ' ').replace(/<[a-z/!][^>]*>/gi, '');
+    h = h.replace(/&(?:#x([0-9a-f]+)|#(\d+)|([a-z]+\d*));/gi, (a, x, d, n) => x ? cp(parseInt(x, 16)) : d ? cp(+d) : ENT[n] !== undefined ? ENT[n] : ENT[n.toLowerCase()] !== undefined ? (n[0] !== n[0].toLowerCase() ? ENT[n.toLowerCase()].toUpperCase() : ENT[n.toLowerCase()]) : a);
+    return h.replace(/[ \t\u00a0]+/g, ' ').replace(/ ?\n ?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+  function bodyBytes(p) {
+    const te = ((p.h['content-transfer-encoding'] || [''])[0]).toLowerCase();
+    if (/base64/.test(te)) return b64Bytes(p.body);
+    if (/quoted-printable/.test(te)) return toBytes(qp(p.body.replace(/[ \t]+(?=\r?\n)/g, '').replace(/=\r?\n/g, '')));
+    return toBytes(p.body);
+  }
+  function walk(p, depth) {
+    const ct = (p.h['content-type'] || ['text/plain'])[0], type = ct.split(';')[0].trim().toLowerCase(), cp_ = params(ct);
+    const disp = (p.h['content-disposition'] || [''])[0], fname = params(disp).filename || cp_.name;
+    if (/^multipart\//.test(type) && cp_.boundary && depth < MAX_DEPTH) {
+      const b = cp_.boundary.replace(/[.*+?^$()|[\]{}\\\/-]/g, '\\$&');
+      const segs = p.body.split(new RegExp('(?:^|\\r?\\n)--' + b + '(?:--)?[ \\t]*(?=\\r?\\n|$)')).slice(1);
+      const end = p.body.match(new RegExp('(?:^|\\r?\\n)--' + b + '--')); if (end && segs.length > 1) segs.pop();
+      const kids = segs.map(s => walk(splitPart(s.replace(/^\r?\n/, '')), depth + 1)), files = kids.flatMap(k => k.files);
+      if (type === 'multipart/alternative') { const withText = kids.filter(k => k.text.trim()); const best = withText.find(k => k.plain) || withText[withText.length - 1]; return { text: best ? best.text : '', plain: !!(best && best.plain), files }; }
+      const t = kids.filter(k => k.text.trim()); return { text: t.map(k => k.text.trim()).join('\n\n'), plain: t.length > 0 && t.every(k => k.plain), files };
+    }
+    if (/^text\/(plain|html)$/.test(type) && !/^\s*attachment/i.test(disp) && !fname) {
+      const t = decodeCharset(bodyBytes(p), cp_.charset).replace(/\r\n?/g, '\n'); return { text: type === 'text/html' ? htmlText(t) : t.trim(), plain: type !== 'text/html', files: [] };
+    }
+    const bytes = bodyBytes(p); if (!bytes.length && !fname) return { text: '', plain: false, files: [] };
+    let name = fname; if (!name && type === 'message/rfc822') name = (decodeWords((splitPart(p.body).h.subject || ['forwarded message'])[0]).slice(0, 80) || 'forwarded message') + '.eml';
+    return { text: '', plain: false, files: [{ name: (name || 'unnamed ' + type).replace(/[\r\n]+/g, ' '), type, bytes }] };
+  }
+  const goodDate = s => { const d = new Date((s || '').replace(/\s*\([^)]*\)\s*$/, '').replace(/^(\w{3}),?\s+/, '$1, ')); return isNaN(d) ? null : d; };
+  function splitAddrs(s) { const out = []; let cur = '', q = false, a = 0; for (const c of s) { if (c === '"') q = !q; else if (!q && c === '<') a++; else if (!q && c === '>') a--; if (c === ',' && !q && a <= 0) { out.push(cur); cur = ''; } else cur += c; } out.push(cur); return out.map(x => x.trim()).filter(Boolean); }
+  const showAddr = s => { const m = s.match(/^(.*?)\s*<([^>]*)>/); if (!m) return decodeWords(s); const n = decodeWords(m[1].trim().replace(/^"([\s\S]*)"$/, '$1').replace(/\\(.)/g, '$1')).trim(); return n && n !== m[2] ? n + ' <' + m[2] + '>' : m[2]; };
+  const isEmail = raw => { const { h } = splitPart(raw.slice(0, 200000).replace(/^(?:\xef\xbb\xbf)?\s*(?:From [^\n]*\n)?/, '')); return !!(h.from && (h.date || h.received || h['message-id'] || h.subject)); };
+  // files: [{ name, raw }]. Returns messages in date order; undated emails are counted in "skipped", never dropped silently.
+  function parseEmails(files) {
+    const out = [], byAddr = new Map(); let skipped = 0;
+    for (const f of files) {
+      const raw = f.raw.replace(/^\xef\xbb\xbf/, ''); const box = /^From [^\n]*\n/.test(raw);
+      const list = box ? raw.split(/(?:^|\r?\n\r?\n)(?=From \S+[^\n]*\d{4}[^\n]*\r?\n[!-9;-~]+:)/).filter(s => s.trim()) : [raw];
+      for (let one of list) {
+        let envDate = null;
+        if (box) { const l = one.match(/^From \S+\s+([^\n]*)\r?\n/); if (l) { envDate = goodDate(l[1].trim()); one = one.slice(l[0].length); } one = one.replace(/(^|\n)>(>*From )/g, '$1$2'); }
+        const p = splitPart(one.replace(/^(?:\r?\n)+/, '')), g = k => (p.h[k] || [''])[0];
+        if (!g('from') && !g('subject')) { skipped++; continue; }
+        const hd = goodDate(g('date')), date = hd || goodDate((g('received').split(';').pop() || '').trim()) || envDate;
+        if (!date) { skipped++; continue; }
+        const w = walk(p, 0), from = showAddr(splitAddrs(g('from'))[0] || '(no sender)'), key = (from.match(/<([^>]*)>/) || [0, from])[1].toLowerCase();
+        if (!byAddr.has(key)) byAddr.set(key, from);
+        const lines = ['Subject: ' + (decodeWords(g('subject')) || '(none)')];
+        for (const k of ['to', 'cc', 'bcc']) if (g(k)) lines.push(k[0].toUpperCase() + k.slice(1) + ': ' + splitAddrs(p.h[k].join(', ')).map(showAddr).join(', '));
+        lines.push('Date header: ' + (g('date') || '(missing)') + (hd ? '' : ' (date taken from the mail server line)'));
+        out.push(msg(date, byAddr.get(key), (lines.join('\n') + '\n\n' + w.text).trim(), { files: w.files, srcFile: f.name }));
+      }
+    }
+    const r = finish(out.map((m, i) => [m, i]).sort((a, b) => a[0].date - b[0].date || a[1] - b[1]).map(x => x[0]), 'Email');
+    r.skipped = skipped; return r;
+  }
+
   function detect(text, name) {
     name = name || '';
     const t = norm(text).trimStart();
@@ -463,6 +567,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);
