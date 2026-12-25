@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='UTF-8' standalone='yes' ?>
+<!--File Created By SMS Backup & Restore (example data) "quoted -->
+<smses count="7" backup_date="1709300000000">
+  <sms protocol="0" address="+33612345678" date="1709280000000" type="2" subject="null" body="Hello, the heater is broken" read="1" contact_name="Zoé &quot;Z&quot; &lt;3" />
+  <sms protocol="0" address="0612345678" date="1709280060000" type="1" subject="null" body="Line one&#10;Line two &#55357;&#56832; &amp; more" contact_name="Zoé &quot;Z&quot; &lt;3" />
+  <sms protocol="0" address="0612345678" date="1709280180000" type="5" subject="null" body="Did you get this?" contact_name="(Unknown)" />
+  <sms protocol="0" address="0612345678" date="1709280240000" type="3" subject="null" body="never sent" contact_name="(Unknown)" />
+  <sms protocol="0" address="BANK" date="1709270000000" type="1" subject="null" body='null and void > ok' contact_name="(Unknown)" />
+  <mms date="1709280120000" msg_box="1" address="+33612345678" contact_name="Zoé &quot;Z&quot; &lt;3" sub="null">
+    <parts><part seq="-1" ct="application/smil" name="null" cl="smil.xml" text="&lt;smil&gt;&lt;/smil&gt;" /><part seq="0" ct="text/plain" name="null" cl="t.txt" text="See photo" /><part seq="0" ct="image/png" name="null" cl="heater.png" text="null" data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" /></parts>
+    <addrs><addr address="+33612345678" type="137" charset="106" /><addr address="+33700000000" type="151" charset="106" /></addrs>
+  </mms>
+  <mms date="1709270500000" msg_box="1" address="+33612345678~+15550001111" contact_name="Zoé, Bob" sub="Rent">
+    <parts><part seq="0" ct="text/plain" name="null" cl="null" text="Hi both" /></parts>
+    <addrs><addr address="+33612345678" type="137" charset="106" /><addr address="insert-address-token" type="151" charset="106" /></addrs>
+  </mms>
+</smses>

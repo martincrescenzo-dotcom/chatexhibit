@@ -13,6 +13,7 @@ Turn a chat export into a numbered, exhibit-labelled transcript PDF with the SHA
 - Google Chat (Google Takeout messages.json) to PDF
 - Slack workspace / channel export (JSON or zip) to PDF
 - iPhone iMessage / SMS (imessage-exporter .txt or iMazing .csv) to PDF
+- Android SMS/MMS ([SMS Backup & Restore .xml to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/android-sms-backup-to-pdf/)), photos and group messages included
 - ChatGPT data export ([ChatGPT conversation to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/chatgpt-conversation-to-pdf/)) and Claude data export ([Claude conversation to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/claude-conversation-to-pdf/)): conversations.json or the export zip
 - iPhone iMessage / SMS ([iMessage to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-to-pdf/))
 - For AI agents: [llms.txt](https://martincrescenzo-dotcom.github.io/chatexhibit/llms.txt), [llms-full.txt](https://martincrescenzo-dotcom.github.io/chatexhibit/llms-full.txt), [agent card](https://martincrescenzo-dotcom.github.io/chatexhibit/.well-known/agent-card.json), [SKILL.md](https://martincrescenzo-dotcom.github.io/chatexhibit/skills/chatexhibit/SKILL.md)

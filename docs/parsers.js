@@ -1,4 +1,4 @@
-// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), LINE (txt), KakaoTalk (txt/csv), ChatGPT / Claude data exports (conversations.json or zip). Pure, no DOM.
+// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), Android SMS (SMS Backup & Restore XML), LINE (txt), KakaoTalk (txt/csv), ChatGPT / Claude data exports (conversations.json or zip). Pure, no DOM.
 (function (root) {
   const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
   const norm = t => t.replace(/\r\n?/g, '\n').replace(BIDI, '');
@@ -551,8 +551,79 @@
     r.skipped = skipped; return r;
   }
 
+  // ---------- Android "SMS Backup & Restore" XML (SMS, MMS, RCS) ----------
+  // The app writes emoji as two surrogate references (&#55357;&#56832;), which is not valid XML, and photos as huge
+  // base64 attributes, so tags are scanned by hand instead of using an XML parser.
+  const unXml = s => s.replace(/&(?:#(\d+)|#x([0-9a-f]+)|(amp|lt|gt|quot|apos));/gi, (_, d, x, n) => n ? { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }[n.toLowerCase()] : (c => c > 0xffff ? String.fromCodePoint(Math.min(c, 0x10ffff)) : String.fromCharCode(c))(d ? +d : parseInt(x, 16)));
+  function scanTags(t, want, cb) {
+    let i = 0; const n = t.length;
+    while ((i = t.indexOf('<', i)) >= 0) {
+      if (t.startsWith('<!--', i)) { const e = t.indexOf('-->', i); if (e < 0) return; i = e + 3; continue; }
+      let j = i + 1; const close = t[j] === '/'; if (close) j++;
+      const s = j; while (j < n && /[\w:.-]/.test(t[j])) j++;
+      const name = t.slice(s, j), keep = want.has(name), at = {};
+      for (;;) {
+        while (j < n && /\s/.test(t[j])) j++;
+        if (j >= n || t[j] === '>') break;
+        if (t[j] === '/' || t[j] === '?') { j++; continue; }
+        const k = j; while (j < n && !/[\s=>\/]/.test(t[j])) j++;
+        const key = t.slice(k, j); while (j < n && /\s/.test(t[j])) j++;
+        if (t[j] !== '=') { if (j === k) j++; continue; }
+        j++; while (j < n && /\s/.test(t[j])) j++;
+        const q = t[j]; if (q !== '"' && q !== "'") continue;
+        const e = t.indexOf(q, j + 1); if (e < 0) return; // cut-off file: keep what was read
+        if (keep) at[key] = t.slice(j + 1, e); j = e + 1;
+      }
+      if (keep) cb(name, at, close);
+      i = j + 1;
+    }
+  }
+  const isSmsBackup = t => /<smses[\s>]/.test(t.slice(0, 5000)) || /<(?:sms|mms)\s[^>]*\baddress=/.test(t.slice(0, 5000));
+  function parseSmsBackup(text) {
+    const val = v => { v = v === undefined ? '' : unXml(v); return v === 'null' ? '' : v; };
+    const key = a => { const d = a.replace(/\D/g, ''); return /[a-z@]/i.test(a) || !d ? a.trim().toLowerCase() : d.slice(-9); };
+    const names = new Map(), nums = new Map(), rec = []; let mms = null, skipped = 0;
+    const name = v => { v = val(v).trim(); return /^\(unknown\)$/i.test(v) ? '' : v; };
+    scanTags(text, new Set(['sms', 'mms', 'part', 'addr']), (tag, a, close) => {
+      if (close) { if (tag === 'mms') mms = null; return; }
+      if (tag === 'sms') {
+        const ad = val(a.address), nm = name(a.contact_name); if (nm && !names.has(key(ad))) names.set(key(ad), nm);
+        rec.push({ date: a.date, box: a.type, to: [ad], nm, sub: val(a.subject), text: val(a.body), files: [] }); mms = null;
+      } else if (tag === 'mms') {
+        const to = val(a.address).split('~').map(x => x.trim()).filter(x => x && x !== 'insert-address-token'), nm = name(a.contact_name);
+        if (to.length === 1 && nm && !names.has(key(to[0]))) names.set(key(to[0]), nm);
+        mms = { date: a.date, box: a.msg_box, to, nm, sub: val(a.sub), text: '', files: [], from: '', mms: true }; rec.push(mms);
+      } else if (tag === 'part' && mms) {
+        const ct = (a.ct || '').toLowerCase(); if (ct === 'application/smil') return;
+        if (ct === 'text/plain' && a.text !== undefined && !a.data) { const x = val(a.text); if (x) mms.text += (mms.text ? '\n' : '') + x; return; }
+        const nm = [a.cl, a.name, a.fn].map(val).find(Boolean) || 'attachment-' + (mms.files.length + 1) + '.' + (ct.split('/')[1] || 'bin').replace(/[^a-z0-9]+.*$/, '');
+        if (a.data) mms.files.push({ name: nm, type: ct === 'image/jpg' ? 'image/jpeg' : ct, b64: a.data }); else mms.missing = true;
+      } else if (tag === 'addr' && mms && a.type === '137') { const f = val(a.address); if (f && f !== 'insert-address-token') mms.from = f; }
+    });
+    for (const r of rec) for (const x of r.to.concat(r.from || [])) if (x && !nums.has(key(x))) nums.set(key(x), x);
+    const who = a => { const k = key(a), n = names.get(k), num = nums.get(k) || a; return n ? n + ' (' + num + ')' : (num || 'Unknown'); };
+    const NOT = { 3: '[draft, not sent]', 4: '[in outbox, not confirmed sent]', 5: '[sending failed]', 6: '[queued, not confirmed sent]' };
+    const threads = new Map();
+    for (const r of rec) {
+      const d = +r.date; if (!d) { skipped++; continue; }
+      const id = [...new Set(r.to.map(key))].sort().join('~') || (r.from ? key(r.from) : '?');
+      const inn = String(r.box) === '1', group = r.to.length > 1;
+      const sender = !inn ? 'Me' : who(r.from || (group ? '' : r.to[0]) || '');
+      const m = msg(new Date(d < 1e11 ? d * 1000 : d), sender, [NOT[r.box], r.sub && 'Subject: ' + r.sub, r.text].filter(Boolean).join('\n'), { files: r.files, omitted: !!r.missing });
+      if (!threads.has(id)) threads.set(id, { to: r.to.length ? r.to : [r.from || ''], out: [] });
+      threads.get(id).out.push(m);
+    }
+    const res = packConversations([...threads.values()].map(t => {
+      t.out.sort((a, b) => a.date - b.date);
+      const title = [...new Set(t.to.map(who))].join(', ');
+      return { title, date: t.out[t.out.length - 1].date, chat: Object.assign(finish(t.out, 'Android SMS/MMS'), { title, sms: true }) };
+    }), 'Android SMS/MMS');
+    res.skipped = skipped; return res;
+  }
+
   function detect(text, name) {
     name = name || '';
+    if (isSmsBackup(text)) return parseSmsBackup(text);
     const t = norm(text).trimStart();
     if (/\.jsonl$/i.test(name)) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; }
     if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { let d; try { d = JSON.parse(t); } catch (e) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; throw e; } if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
@@ -567,6 +638,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);

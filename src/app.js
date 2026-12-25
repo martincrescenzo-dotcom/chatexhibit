@@ -21,12 +21,24 @@ async function loadEmails(list) { // list: [{ name, buf }]
   }
   setChat(null, '', parsed);
 }
+async function loadSms(text) { // Android SMS Backup & Restore XML: photos are base64 inside the file
+  let parsed; try { parsed = ChatParsers.parseSmsBackup(text); } catch (e) { parsed = null; }
+  if (!parsed || !parsed.messages.length) return alert(T.notChat);
+  for (const c of parsed.conversations || [{ chat: parsed }]) for (const m of c.chat.messages) for (const a of m.files) {
+    let bin; try { bin = atob(a.b64.replace(/\s+/g, '')); } catch (e) { a.b64 = null; a.size = 0; a.sha = '(unreadable data)'; continue; }
+    const u = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    a.b64 = null; a.size = u.length; a.sha = await sha256(u);
+    if (/^image\/(jpeg|png|gif|webp)$/.test(a.type)) a.url = URL.createObjectURL(new Blob([u], { type: a.type }));
+  }
+  setChat(null, '', parsed);
+}
 async function loadFile(f) {
   media.clear(); mediaHash.clear();
   const buf = await f.arrayBuffer();
   file = { name: f.name, size: f.size, sha: await sha256(buf) };
   let text, name = f.name;
   if (/\.(eml|mbox|mbx)$/i.test(f.name) || (!/\.(zip|json|jsonl|csv)$/i.test(f.name) && ChatParsers.isEmail(toBin(buf.slice(0, 200000))))) return loadEmails([{ name: f.name, buf }]);
+  if (/\.xml$/i.test(f.name)) { const x = new TextDecoder().decode(buf); return ChatParsers.isSmsBackup(x) ? loadSms(x) : alert(T.notChat); }
   if (/\.zip$/i.test(f.name)) {
     const zip = await JSZip.loadAsync(buf);
     const files = Object.values(zip.files).filter(z => !z.dir); let main_ = null;
@@ -35,6 +47,8 @@ async function loadFile(f) {
       const list = []; for (const z of mails) list.push({ name: z.name, buf: await z.async('arraybuffer') });
       return loadEmails(list);
     }
+    const xmlZ = files.find(z => /\.xml$/i.test(z.name) && !/(^|\/)(__MACOSX\/|\._)/.test(z.name));
+    if (xmlZ && !files.some(z => /\.(jsonl?|txt|csv)$/i.test(z.name))) { const x = await xmlZ.async('string'); if (ChatParsers.isSmsBackup(x)) return loadSms(x); }
     const convZ = files.find(z => /(^|\/)conversations\.json$/i.test(z.name)); // ChatGPT / Claude data export
     const slackMeta = /(^|\/)(users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs)\.json$/i;
     const usersZ = files.find(z => /(^|\/)users\.json$/i.test(z.name));
@@ -81,10 +95,10 @@ function setChat(text, name, parsed) {
 }
 function fillSenders() {
   $('#me').innerHTML = chat.senders.map(s => `<option>${esc(s)}</option>`).join('');
-  $('#me').selectedIndex = Math.max(0, chat.senders.length - 1);
+  $('#me').selectedIndex = Math.max(0, chat.sms && chat.senders.includes('Me') ? chat.senders.indexOf('Me') : chat.senders.length - 1);
   $('#who').innerHTML = `<option value="">${esc(T.all)}</option>` + chat.senders.map(s => `<option>${esc(s)}</option>`).join('');
-  $('#stats').textContent = tf('stats', { src: chat.source, n: chat.messages.length, p: chat.senders.length, m: isMail() ? chat.messages.reduce((s, m) => s + m.files.filter(a => a.url).length, 0) : new Set(media.values()).size });
-  if (chat.skipped) $('#stats').textContent += ' · ' + tf2('mailSkipped', { n: chat.skipped });
+  $('#stats').textContent = tf('stats', { src: chat.source, n: chat.messages.length, p: chat.senders.length, m: isMail() || chat.sms ? chat.messages.reduce((s, m) => s + m.files.filter(a => a.url).length, 0) : new Set(media.values()).size });
+  if (chat.skipped && isMail()) $('#stats').textContent += ' · ' + tf2('mailSkipped', { n: chat.skipped });
   render();
 }
 // ChatGPT / Claude exports contain many conversations: default = most recent, optional picker.
@@ -102,6 +116,9 @@ function setupConversations(parsed) {
   box.hidden = false;
   $('#conv').innerHTML = convList.map((c, i) => `<option value="${i}">${esc(c.title)}${c.date ? ' · ' + dfmt(c.date) : ''}</option>`).join('');
 }
+const smsNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return LANG === 'fr'
+  ? `Ce document reproduit une conversation (${chat.title}) lue dans la sauvegarde Android identifiée ci-dessus par son empreinte SHA-256. Les messages sont numérotés par ordre de date dans cette conversation : les passages omis restent visibles. Les heures utilisent le fuseau horaire de l'appareil qui a créé ce document (${z}). Ce n'est ni une certification d'authenticité ni un conseil juridique.`
+  : `This document reproduces one conversation (${chat.title}) read from the Android backup file identified above by its SHA-256 fingerprint. Messages are numbered in date order within that conversation, so omitted ranges are visible. Times use the time zone of the device that made this document (${z}). It is not a certification of authenticity and not legal advice.`; };
 const isMail = () => chat && chat.source === 'Email';
 const MAIL_T = { en: { mailSkipped: 'Emails left out because they have no readable date: {n}', mailNote: 'This document reproduces emails read from the file identified above by its SHA-256 fingerprint. Emails are numbered in date order across that file, so omitted ranges are visible. Date and Time columns use the time zone of the device that made this document ({z}); each email also shows its own Date header. HTML emails are shown as text. It is not a certification of authenticity and not legal advice.', mailOf: 'Transcript of', mailSrc: 'emails' },
   fr: { mailSkipped: 'E-mails laissés de côté, faute de date lisible : {n}', mailNote: "Ce document reproduit des e-mails lus dans le fichier identifié ci-dessus par son empreinte SHA-256. Les e-mails sont numérotés par ordre de date dans ce fichier : les passages omis restent visibles. Les colonnes Date et Heure utilisent le fuseau horaire de l'appareil qui a créé ce document ({z}) ; chaque e-mail affiche aussi son propre en-tête Date. Les e-mails HTML sont affichés en texte. Ce n'est ni une certification d'authenticité ni un conseil juridique.", mailOf: 'Transcription de', mailSrc: "e-mails" } };
@@ -157,7 +174,7 @@ function renderExhibit(pro) {
    <tr><th>SHA-256</th><td class="mono">${file.sha || '-'}</td></tr>
    <tr><th>${esc(T.verify || 'Verify')}</th><td>martincrescenzo-dotcom.github.io/chatexhibit/verify.html</td></tr>
    <tr><th>${esc(T.generated)}</th><td>${new Date().toLocaleString(LANG)}</td></tr></table>
-   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : T.coverNote)}</p></div>
+   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : chat.sms ? smsNote() : T.coverNote)}</p></div>
   <table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.date)}</th><th>${esc(T.time)}</th><th>${esc(T.sender)}</th><th>${esc(T.message)}</th></tr></thead><tbody>`;
   const rows = pro ? sel : sel.slice(0, CONFIG.PREVIEW_ROWS);
   let prev = 0;
@@ -207,7 +224,7 @@ function downloadMarkdown() {
 }
 const SAMPLE = `15/03/2024 09:41 - Alex: Hi, can you confirm the deposit of 800 EUR was received?\n15/03/2024 09:52 - Sam: Yes, received yesterday.\n18/03/2024 18:02 - Alex: The heater is still broken, see photo\n18/03/2024 18:02 - Alex: <Media omitted>\n19/03/2024 08:15 - Sam: I will send someone on Friday.\n22/03/2024 19:40 - Alex: Nobody came today.\n25/03/2024 10:03 - Sam: Sorry, next week then.`;
 (() => {
-  $('#file').accept += ',.eml,.mbox,.mbx';
+  $('#file').accept += ',.eml,.mbox,.mbx,.xml';
   $('#file').onchange = e => e.target.files[0] && loadFile(e.target.files[0]);
   const dz = $('#dz');
   dz.ondragover = e => { e.preventDefault(); dz.classList.add('over'); };

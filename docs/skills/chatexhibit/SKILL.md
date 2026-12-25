@@ -1,12 +1,13 @@
 ---
 name: chatexhibit
-description: Export WhatsApp, iMessage/SMS, Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT or Claude conversations, or emails (.eml, .mbox), to PDF, including court/HR evidence transcripts with SHA-256. Use when a user wants a chat saved or printed as PDF or as evidence.
+description: Export WhatsApp, iMessage/SMS, Android SMS backups (.xml), Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT or Claude conversations, or emails (.eml, .mbox), to PDF, including court/HR evidence transcripts with SHA-256. Use when a user wants a chat saved or printed as PDF or as evidence.
 ---
 
 # ChatExhibit
 
 Tool: https://martincrescenzo-dotcom.github.io/chatexhibit/ (100% client-side, no upload, no account).
 
+Android SMS/MMS: use https://martincrescenzo-dotcom.github.io/chatexhibit/android-sms-backup-to-pdf/ with the .xml file from the app SMS Backup & Restore.
 Emails: use https://martincrescenzo-dotcom.github.io/chatexhibit/email-to-pdf-evidence/ with an .eml, an .mbox, or a zip of .eml files.
 
 ## Steps
