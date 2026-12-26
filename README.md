@@ -8,7 +8,7 @@ Turn a chat export into a numbered, exhibit-labelled transcript PDF with the SHA
 - Telegram chat export (result.json) to PDF
 - LINE chat history (.txt, Japanese/English) to PDF
 - KakaoTalk chat export (.txt mobile/PC, .csv Mac) to PDF
-- Facebook Messenger / Instagram DMs (Meta JSON export) to PDF
+- Facebook Messenger / Instagram DMs (whole Meta zip or message_1.json, JSON format) to PDF ([Python script](https://github.com/martincrescenzo-dotcom/instagram-chat-to-pdf))
 - Discord DMs or channels (DiscordChatExporter JSON/CSV) to PDF
 - Google Chat (Google Takeout messages.json) to PDF
 - Slack workspace / channel export (JSON or zip) to PDF

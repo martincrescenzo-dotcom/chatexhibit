@@ -11,16 +11,16 @@ x = P.detect(r('kakao_pc.txt')); assert.equal(x.source,'KakaoTalk'); assert.equa
 x = P.detect(r('kakao.csv'),'kakao.csv'); assert.equal(x.source,'KakaoTalk'); assert.equal(x.messages[0].text,'안녕, 반가워');
 x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); assert.equal(x.messages[1].text,'see https://x.y'); assert.equal(x.messages[2].attachment,'photos/photo_1.jpg'); assert(x.messages[3].system);
 console.log('all parser tests pass');
-x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger'); assert.equal(x.messages.length,3); assert.equal(x.messages[0].text,'Hi'); assert.equal(x.messages[1].text,'Café demain ?'); assert.equal(x.messages[1].sender,'José Ruiz'); assert(x.messages[2].attachment);
+x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger/Instagram'); assert.equal(x.messages.length,3); assert.equal(x.messages[0].text,'Hi'); assert.equal(x.messages[1].text,'Café demain ?'); assert.equal(x.messages[1].sender,'José Ruiz'); assert(x.messages[2].attachment);
 x = P.detect(r('messenger.json'),'instagram-message_1.json'); assert.equal(x.source,'Instagram');
 x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram');
 console.log('meta tests pass');
 x = P.detect(r('discord.json'),'Direct Messages - alex [2].json'); assert.equal(x.source,'Discord'); assert.equal(x.messages.length,4); assert.equal(x.messages[0].sender,'Alex'); assert.equal(x.messages[1].text,'stop messaging me (edited)'); assert(x.messages[2].attachment); assert(x.messages[3].system);
 x = P.detect(r('discord.csv'),'alex.csv'); assert.equal(x.source,'Discord'); assert.equal(x.messages[0].text,'hey, you'); assert(x.messages[1].attachment);
-x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger');
+x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger/Instagram');
 console.log('discord tests pass');
 x = P.detect(r('gchat.json'),'messages.json'); assert.equal(x.source,'Google Chat'); assert.equal(x.messages.length,3); assert.equal(x.messages[0].sender,'Alex Martin'); assert.equal(x.messages[1].attachment,'File-invoice.pdf'); assert.equal(x.messages[0].date.toISOString(),'2023-01-09T15:04:05.000Z');
-x = P.detect(r('discord.json'),'d.json'); assert.equal(x.source,'Discord'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger');
+x = P.detect(r('discord.json'),'d.json'); assert.equal(x.source,'Discord'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger/Instagram');
 console.log('gchat tests pass');
 
 x = P.detect(r('slack.json'),'general/2024-03-15.json'); assert.equal(x.source,'Slack'); assert.equal(x.messages.length,4); assert.equal(x.messages[0].sender,'U001'); assert.equal(x.messages[0].text,'Can you confirm the Q3 bonus figures?'); assert.equal(x.messages[2].attachment,'bonus-sheet.pdf'); assert(x.messages[3].system); assert.equal(x.messages[0].date.toISOString(),'2024-03-15T19:02:00.000Z');
@@ -36,5 +36,5 @@ console.log('imessage tests pass');
 
 x = P.detect(r('chatgpt_conversations.json'),'conversations.json'); assert.equal(x.source,'ChatGPT'); assert.equal(x.conversations.length,2); assert.equal(x.title,'Deposit dispute notes'); assert.equal(x.messages.length,2); assert.equal(x.messages[0].sender,'You'); assert.equal(x.messages[0].text,'Did the landlord confirm the 800 EUR deposit?'); assert.equal(x.messages[0].attachment,'file-ABC123'); assert.equal(x.messages[1].sender,'ChatGPT'); assert(!x.messages.some(m => /discarded|edited away/.test(m.text))); assert.equal(x.messages[0].date.toISOString(),'2024-03-09T16:00:20.000Z'); assert.equal(x.conversations[1].chat.messages[1].text,'Old answer');
 x = P.detect(r('claude_conversations.json'),'conversations.json'); assert.equal(x.source,'Claude'); assert.equal(x.conversations.length,2); assert.equal(x.title,'Lease question'); assert.equal(x.messages.length,2); assert.equal(x.messages[0].sender,'You'); assert.equal(x.messages[1].sender,'Claude'); assert.equal(x.messages[1].text,'Only for itemised damage or unpaid rent.\n\nAsk for the breakdown in writing.'); assert.equal(x.conversations[1].title,'Letter summary'); assert.equal(x.conversations[1].chat.messages.length,2); assert.equal(x.conversations[1].chat.messages[0].attachment,'letter.pdf');
-x = P.detect(r('slack.json'),'general/2024-03-15.json'); assert.equal(x.source,'Slack'); x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger');
+x = P.detect(r('slack.json'),'general/2024-03-15.json'); assert.equal(x.source,'Slack'); x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger/Instagram');
 console.log('chatgpt/claude tests pass');

@@ -32,6 +32,18 @@ async function loadSms(text) { // Android SMS Backup & Restore XML: photos are b
   }
   setChat(null, '', parsed);
 }
+async function loadMeta(jsons, files) { // every conversation in the zip, with its message_1, message_2... files joined
+  const list = []; for (const z of jsons) list.push({ name: z.name, text: await z.async('string') });
+  const parsed = ChatParsers.parseMetaSet(list);
+  if (parsed.badFiles) alert(LANG === 'fr' ? parsed.badFiles + ' fichier(s) de messages illisible(s) dans ce zip : leurs messages manquent.' : parsed.badFiles + ' message file(s) in this zip could not be read: their messages are missing.');
+  for (const z of files) { // full paths as keys: file names repeat across conversations
+    if (!/(^|\/)messages\//.test(z.name) || /\.(json|html)$/i.test(z.name)) continue;
+    const ab = await z.async('arraybuffer');
+    mediaHash.set(z.name, { size: ab.byteLength, sha: await sha256(ab) });
+    if (/\.(jpe?g|png|gif|webp)$/i.test(z.name)) media.set(z.name, URL.createObjectURL(new Blob([ab])));
+  }
+  setChat(null, '', parsed);
+}
 async function loadFile(f) {
   media.clear(); mediaHash.clear();
   const buf = await f.arrayBuffer();
@@ -49,6 +61,9 @@ async function loadFile(f) {
     }
     const xmlZ = files.find(z => /\.xml$/i.test(z.name) && !/(^|\/)(__MACOSX\/|\._)/.test(z.name));
     if (xmlZ && !files.some(z => /\.(jsonl?|txt|csv)$/i.test(z.name))) { const x = await xmlZ.async('string'); if (ChatParsers.isSmsBackup(x)) return loadSms(x); }
+    const metaZ = files.filter(z => /(^|\/)message_\d+\.json$/i.test(z.name) && !/__MACOSX\/|\/\._/.test(z.name)); // Instagram / Messenger data download
+    if (metaZ.length) return loadMeta(metaZ, files);
+    if (files.some(z => /(^|\/)message_\d+\.html$/i.test(z.name))) return alert(LANG === 'fr' ? 'Ce fichier est la version HTML du téléchargement Instagram/Messenger. Refaites la demande à Meta en choisissant le format JSON.' : 'This is the HTML version of the Instagram/Messenger download. Ask Meta for it again and choose the JSON format.');
     const convZ = files.find(z => /(^|\/)conversations\.json$/i.test(z.name)); // ChatGPT / Claude data export
     const slackMeta = /(^|\/)(users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs)\.json$/i;
     const usersZ = files.find(z => /(^|\/)users\.json$/i.test(z.name));
@@ -119,15 +134,19 @@ function setupConversations(parsed) {
 const smsNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return LANG === 'fr'
   ? `Ce document reproduit une conversation (${chat.title}) lue dans la sauvegarde Android identifiée ci-dessus par son empreinte SHA-256. Les messages sont numérotés par ordre de date dans cette conversation : les passages omis restent visibles. Les heures utilisent le fuseau horaire de l'appareil qui a créé ce document (${z}). Ce n'est ni une certification d'authenticité ni un conseil juridique.`
   : `This document reproduces one conversation (${chat.title}) read from the Android backup file identified above by its SHA-256 fingerprint. Messages are numbered in date order within that conversation, so omitted ranges are visible. Times use the time zone of the device that made this document (${z}). It is not a certification of authenticity and not legal advice.`; };
+const metaNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return LANG === 'fr'
+  ? `Ce document reproduit une conversation (${chat.title}) lue dans le téléchargement de données Meta identifié ci-dessus par son empreinte SHA-256. Les messages sont numérotés par ordre de date dans cette conversation : les passages omis restent visibles. Les réactions ne sont pas reproduites. Les heures utilisent le fuseau horaire de l'appareil qui a créé ce document (${z}). Ce n'est ni une certification d'authenticité ni un conseil juridique.`
+  : `This document reproduces one conversation (${chat.title}) read from the Meta data download identified above by its SHA-256 fingerprint. Messages are numbered in date order within that conversation, so omitted ranges are visible. Reactions are not reproduced. Times use the time zone of the device that made this document (${z}). It is not a certification of authenticity and not legal advice.`; };
 const isMail = () => chat && chat.source === 'Email';
 const MAIL_T = { en: { mailSkipped: 'Emails left out because they have no readable date: {n}', mailNote: 'This document reproduces emails read from the file identified above by its SHA-256 fingerprint. Emails are numbered in date order across that file, so omitted ranges are visible. Date and Time columns use the time zone of the device that made this document ({z}); each email also shows its own Date header. HTML emails are shown as text. It is not a certification of authenticity and not legal advice.', mailOf: 'Transcript of', mailSrc: 'emails' },
   fr: { mailSkipped: 'E-mails laissés de côté, faute de date lisible : {n}', mailNote: "Ce document reproduit des e-mails lus dans le fichier identifié ci-dessus par son empreinte SHA-256. Les e-mails sont numérotés par ordre de date dans ce fichier : les passages omis restent visibles. Les colonnes Date et Heure utilisent le fuseau horaire de l'appareil qui a créé ce document ({z}) ; chaque e-mail affiche aussi son propre en-tête Date. Les e-mails HTML sont affichés en texte. Ce n'est ni une certification d'authenticité ni un conseil juridique.", mailOf: 'Transcription de', mailSrc: "e-mails" } };
 const tf2 = (k, v) => (MAIL_T[LANG] || MAIL_T.en)[k].replace(/\{(\w+)\}/g, (_, n) => v[n]);
+const atts = m => m.attachment ? [m.attachment, ...(m.moreAtt || [])] : [];
 function attHtml(m, small) {
   let b = '';
   for (const a of m.files || []) b += (a.url ? `<img src="${a.url}" alt="" class="${small ? 'sm' : ''}">` : '') + `<div class="att">[${esc(T.attachment)}: ${esc(a.name)}]</div>`;
-  if (m.attachment) { const u = media.get(m.attachment) || media.get(m.attachment.split('/').pop());
-    b += u ? `<img src="${u}" alt="" class="${small ? 'sm' : ''}">` : `<div class="att">[${esc(T.attachment)}: ${esc(m.attachment)}]</div>`; }
+  for (const a of atts(m)) { const u = media.get(a) || media.get(a.split('/').pop());
+    b += u ? `<img src="${u}" alt="" class="${small ? 'sm' : ''}">` : `<div class="att">[${esc(T.attachment)}: ${esc(a)}]</div>`; }
   if (m.omitted) b += `<div class="att">[${esc(T.mediaOmitted)}]</div>`;
   return b;
 }
@@ -174,7 +193,7 @@ function renderExhibit(pro) {
    <tr><th>SHA-256</th><td class="mono">${file.sha || '-'}</td></tr>
    <tr><th>${esc(T.verify || 'Verify')}</th><td>martincrescenzo-dotcom.github.io/chatexhibit/verify.html</td></tr>
    <tr><th>${esc(T.generated)}</th><td>${new Date().toLocaleString(LANG)}</td></tr></table>
-   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : chat.sms ? smsNote() : T.coverNote)}</p></div>
+   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : chat.sms ? smsNote() : chat.metaZip ? metaNote() : T.coverNote)}</p></div>
   <table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.date)}</th><th>${esc(T.time)}</th><th>${esc(T.sender)}</th><th>${esc(T.message)}</th></tr></thead><tbody>`;
   const rows = pro ? sel : sel.slice(0, CONFIG.PREVIEW_ROWS);
   let prev = 0;
@@ -185,7 +204,7 @@ function renderExhibit(pro) {
   }
   if (pro && prev && prev < total) h += `<tr class="gap"><td colspan="5">${esc(tf('gap', { a: ref(prev + 1), b: ref(total), n: total - prev }))}</td></tr>`;
   h += `</tbody></table>`;
-  const att = new Map(); for (const { m, n } of sel) if (m.attachment) { const k = m.attachment.split('/').pop(); const hh = mediaHash.get(k); if (hh && !att.has(k)) att.set(k, { n, ...hh }); }
+  const att = new Map(); for (const { m, n } of sel) for (const a of atts(m)) { const k = mediaHash.has(a) ? a : a.split('/').pop(); const hh = mediaHash.get(k); if (hh && !att.has(k)) att.set(k, { n, ...hh }); }
   sel.forEach(({ m, n }) => { if (m.srcHash) att.set('s' + n, { n, name: m.srcFile, ...m.srcHash }); (m.files || []).forEach((a, i) => att.set('f' + n + '/' + i, { n, name: a.name, size: a.size, sha: a.sha })); });
   if (att.size) {
     h += `<div class="annex"><h3>${esc(T.annex || 'Annex: attachment files and SHA-256')}</h3><table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.annexFile || 'File')}</th><th>${esc(T.annexSize || 'Bytes')}</th><th>SHA-256</th></tr></thead><tbody>`;
@@ -212,7 +231,7 @@ function downloadMarkdown() {
   for (const { m, n } of sel) {
     const ts = dfmt(m.date) + ' ' + tfmt(m.date);
     const who = m.sender || T.system || 'System';
-    lines.push('### #' + n + ' · ' + who + ' (' + ts + ')', '', m.text || (m.attachment ? '[' + m.attachment + ']' : ''), '', ...(m.files || []).map(a => '- ' + a.name + ' (' + a.size + ' bytes, SHA-256 `' + a.sha + '`)'), '');
+    lines.push('### #' + n + ' · ' + who + ' (' + ts + ')', '', [m.text, ...(m.text && !m.moreAtt ? [] : atts(m).map(a => '[' + a + ']'))].filter(Boolean).join('\n'), '', ...(m.files || []).map(a => '- ' + a.name + ' (' + a.size + ' bytes, SHA-256 `' + a.sha + '`)'), '');
   }
   const blob = new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' });
   const u = URL.createObjectURL(blob);

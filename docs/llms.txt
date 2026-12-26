@@ -25,7 +25,7 @@
 - [LINE chat history to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/line-chat-history-to-pdf/)
 - [KakaoTalk export to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/kakaotalk-chat-to-pdf/)
 - [Facebook Messenger to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/messenger-chat-to-pdf/)
-- [Instagram DMs to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/instagram-dm-to-pdf/)
+- [Instagram DMs to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/instagram-dm-to-pdf/): takes the whole Meta zip (JSON format, not HTML), lists every conversation, joins message_1.json, message_2.json. Free offline Python script for the same files: https://github.com/martincrescenzo-dotcom/instagram-chat-to-pdf
 - [Discord chat to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/discord-chat-to-pdf/)
 - [Google Chat to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/google-chat-to-pdf/)
 - [Slack chat to PDF](https://martincrescenzo-dotcom.github.io/chatexhibit/slack-chat-to-pdf/)

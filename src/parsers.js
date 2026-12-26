@@ -163,7 +163,7 @@
   // ---------- Facebook Messenger / Instagram (Meta "Download your information" JSON) ----------
   const fixMeta = t => { if (typeof t !== 'string') return ''; try { return /[\u00c0-\u00ff][\u0080-\u00bf]/.test(t) ? decodeURIComponent(escape(t)) : t; } catch (e) { return t; } };
   function parseMeta(data) {
-    const list = (data.messages || []).slice();
+    const list = (data.messages || []).slice().reverse(); // Meta lists newest first: keeps the order of messages with the same time
     const out = [];
     for (const t of list) {
       const ts = t.timestamp_ms || t.timestamp; const date = new Date(+ts);
@@ -171,16 +171,38 @@
       let text = fixMeta(t.content !== undefined ? t.content : t.text);
       const m = msg(date, sender, text);
       const media = [].concat(t.photos || [], t.videos || [], t.audio_files || [], t.files || [], t.gifs || [], t.media || [], t.sticker ? [t.sticker] : []);
-      if (media.length) { const u = media[0].uri || media[0].url; if (u) m.attachment = u; else m.omitted = true; }
+      if (media.length) { const u = media[0].uri || media[0].url; if (u) m.attachment = u; else m.omitted = true; m.moreAtt = media.slice(1).map(x => x.uri || x.url).filter(Boolean); }
       if (t.share && t.share.link && !text.includes(t.share.link)) m.text = (text ? text + '\n' : '') + t.share.link;
       if (t.is_unsent || t.isUnsent) { m.system = true; m.text = m.text || '(message unsent)'; }
       out.push(m);
     }
     out.sort((a, b) => a.date - b.date);
-    const src = /instagram/i.test(data.thread_path || '') ? 'Instagram' : 'Messenger';
+    const raw = JSON.stringify(list.slice(0, 2000)); // the two apps use the same format: name one only when the file shows which
+    const src = /your_instagram_activity/.test(raw) ? 'Instagram' : /your_facebook_activity/.test(raw) || data.threadName ? 'Messenger' : 'Messenger/Instagram';
     return finish(out, data.__src || src);
   }
   const isMeta = d => d && Array.isArray(d.messages) && d.messages.length && (d.messages[0].sender_name !== undefined || d.messages[0].senderName !== undefined) && (d.messages[0].timestamp_ms !== undefined || d.messages[0].timestamp !== undefined);
+
+  // Whole Meta zip: [{ name, text }]. message_1.json, message_2.json... in one folder are one conversation.
+  function parseMetaSet(files) {
+    const threads = new Map(); let bad = 0;
+    for (const f of files) {
+      const numbered = /(^|\/)message_\d+\.json$/i.test(f.name);
+      let d; try { d = JSON.parse(f.text); } catch (e) { if (numbered) bad++; continue; }
+      if (!isMeta(d)) continue;
+      const id = numbered ? f.name.replace(/[^\/]*$/, '') : f.name;
+      if (!threads.has(id)) threads.set(id, { title: '', path: f.name, messages: [], threadName: d.threadName });
+      const t = threads.get(id);
+      t.title = t.title || fixMeta(d.title || d.threadName) || (d.participants || []).map(p => fixMeta(p.name || p)).join(', ') || f.name;
+      for (const m of d.messages) t.messages.push(m);
+    }
+    const all = files.map(f => f.name).join('\n'), src = /instagram/i.test(all) ? 'Instagram' : /facebook/i.test(all) ? 'Messenger' : undefined;
+    const res = packConversations([...threads.values()].map(t => {
+      const c = parseMeta({ messages: t.messages, threadName: t.threadName, __src: src });
+      return { title: t.title, date: c.messages.length ? c.messages[c.messages.length - 1].date : null, chat: Object.assign(c, { title: t.title, metaZip: true }) };
+    }), src || 'Messenger/Instagram');
+    res.badFiles = bad; return res;
+  }
 
   // ---------- Discord (DiscordChatExporter JSON / CSV) ----------
   function parseDiscord(data) {
@@ -638,6 +660,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseMetaSet, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);
