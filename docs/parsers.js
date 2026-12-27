@@ -263,32 +263,71 @@
     return map;
   }
   const SLACK_SYS = /^(channel_join|channel_leave|channel_topic|channel_purpose|channel_name|channel_archive|channel_unarchive|pinned_item|unpinned_item|reminder_add|bot_add|bot_remove|group_join|group_leave)$/;
+  // Slack writes mentions and links as <@U123>, <#C123|general>, <!here>, <https://..|label>, and escapes & < >
+  function slackText(s, map) {
+    return String(s || '').replace(/<([^<>]+)>/g, (_, x) => {
+      const k = x.indexOf('|'), ref = k < 0 ? x : x.slice(0, k), label = k < 0 ? '' : x.slice(k + 1);
+      if (ref[0] === '@') return '@' + (slackUser(map[ref.slice(1)]) || label || ref.slice(1));
+      if (ref[0] === '#') return '#' + (label || ref.slice(1));
+      if (ref[0] === '!') return label || '@' + ref.slice(1);
+      const url = ref.replace(/^mailto:/, '');
+      return label && label !== url ? label + ' (' + url + ')' : url;
+    }).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  }
   function parseSlack(data) {
     let list, map = Object.create(null);
     if (Array.isArray(data)) list = data;
     else { list = data.messages || []; map = slackUsersMap(data.users); }
     const out = [];
-    for (const t of list) {
+    const named = (id, t) => slackUser(map[id]) || (t.user_profile && (t.user_profile.display_name || t.user_profile.real_name)) || id;
+    for (const t of list.slice().sort((a, b) => a.ts - b.ts)) {
       if (t.type && t.type !== 'message') continue;
       const date = new Date(parseFloat(t.ts) * 1000);
       const sub = t.subtype || '';
-      const sys = SLACK_SYS.test(sub);
-      let sender = slackUser(map[t.user]) || t.user || t.username || (t.bot_profile && t.bot_profile.name) || (t.bot_id ? 'Bot' : null);
-      let text = t.text || '';
-      const pref = t.__channel ? `[#${t.__channel}] ` : '';
-      if (sys) { out.push(msg(date, null, (pref + (text || sub.replace(/_/g, ' '))).trim())); continue; }
-      const m = msg(date, sender || 'Unknown', pref + text);
-      const files = t.files || [];
-      if (files.length) {
-        m.attachment = files[0].name || files[0].title || files[0].id;
-        if (!(text || '').trim()) m.text = pref + (m.attachment || '(file)');
+      if (SLACK_SYS.test(sub)) { out.push(msg(date, null, slackText(t.text, map) || sub.replace(/_/g, ' '))); continue; }
+      if (sub === 'message_changed' || sub === 'message_deleted') { // kept only when the workspace retains edits and deletions
+        const now = t.message || {}, old = t.original || t.previous_message || {}, who = now.user || old.user || t.user;
+        out.push(msg(date, who ? named(who, t) : 'Unknown', '[' + sub.replace('_', ' ') + '] ' + [old.text && 'before: ' + slackText(old.text, map), now.text && 'after: ' + slackText(now.text, map)].filter(Boolean).join('\n')));
+        continue;
       }
-      if (!(m.text || '').replace(/^\[#[^\]]+\]\s*/, '').trim() && t.attachments && t.attachments.length)
-        m.text = pref + t.attachments.map(a => a.title || a.fallback || a.text || '').filter(Boolean).join('\n');
+      const sender = (t.user && named(t.user, t)) || t.username || (t.bot_profile && t.bot_profile.name) || (t.bot_id ? 'Bot' : 'Unknown');
+      let text = slackText(t.text, map);
+      if (!text.trim() && t.attachments) text = t.attachments.map(a => slackText(a.title || a.fallback || a.text, map)).filter(Boolean).join('\n');
+      if (t.thread_ts && t.thread_ts !== t.ts) text = '[reply in thread] ' + text;
+      if (t.edited) text += ' [edited]';
+      const m = msg(date, sender, text.trim());
+      const files = (t.files || []).filter(Boolean).map(x => x.name || x.title || x.id || 'file');
+      if (files.length) { m.attachment = files[0]; m.moreAtt = files.slice(1); }
       out.push(m);
     }
-    out.sort((a, b) => a.date - b.date);
     return finish(out, 'Slack');
+  }
+  // Whole Slack export zip: [{ name, text }]. One folder per channel or DM, one JSON file per day.
+  function parseSlackSet(files) {
+    let users = []; const titles = Object.create(null), convs = new Map(); let bad = 0;
+    const base = n => n.split('/').pop().toLowerCase(), read = f => { try { return JSON.parse(f.text); } catch (e) { bad++; return null; } };
+    for (const f of files) if (/^(org_)?users\.json$/.test(base(f.name))) users = users.concat(read(f) || []);
+    const map = slackUsersMap(users);
+    for (const f of files) {
+      const kind = base(f.name).replace('.json', '');
+      if (!/^(channels|groups|dms|mpims)$/.test(kind)) continue;
+      for (const c of read(f) || []) {
+        const who = (c.members || []).map(id => slackUser(map[id]) || id).join(', ');
+        titles[kind === 'dms' ? c.id : c.name] = kind === 'dms' ? 'DM: ' + who : kind === 'mpims' ? 'Group DM: ' + who : '#' + c.name;
+      }
+    }
+    for (const f of files) {
+      if (!/^\d{4}-\d{2}-\d{2}\.json$/.test(base(f.name))) continue;
+      const list = read(f); if (!Array.isArray(list)) continue;
+      const dir = f.name.split('/').slice(-2, -1)[0] || 'Slack';
+      if (!convs.has(dir)) convs.set(dir, []);
+      for (const m of list) if (m && m.ts) convs.get(dir).push(m);
+    }
+    const res = packConversations([...convs].map(([dir, messages]) => {
+      const c = parseSlack({ users, messages }), title = titles[dir] || dir;
+      return { title, date: c.messages.length ? c.messages[c.messages.length - 1].date : null, chat: Object.assign(c, { title, slackZip: true }) };
+    }), 'Slack');
+    res.badFiles = bad; return res;
   }
   const isSlackMsg = m => m && m.ts !== undefined && (m.user !== undefined || m.bot_id !== undefined || m.subtype !== undefined || m.type === 'message') && m.timestamp_ms === undefined && m.sender_name === undefined && m.author === undefined && m.creator === undefined && m.from === undefined;
   const isSlack = d => {
@@ -660,6 +699,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseGChat, parseDiscord, parseMeta, parseMetaSet, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
+  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseSlackSet, parseGChat, parseDiscord, parseMeta, parseMetaSet, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);

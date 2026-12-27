@@ -65,26 +65,16 @@ async function loadFile(f) {
     if (metaZ.length) return loadMeta(metaZ, files);
     if (files.some(z => /(^|\/)message_\d+\.html$/i.test(z.name))) return alert(LANG === 'fr' ? 'Ce fichier est la version HTML du téléchargement Instagram/Messenger. Refaites la demande à Meta en choisissant le format JSON.' : 'This is the HTML version of the Instagram/Messenger download. Ask Meta for it again and choose the JSON format.');
     const convZ = files.find(z => /(^|\/)conversations\.json$/i.test(z.name)); // ChatGPT / Claude data export
-    const slackMeta = /(^|\/)(users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs)\.json$/i;
-    const usersZ = files.find(z => /(^|\/)users\.json$/i.test(z.name));
-    const slackJsons = files.filter(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name));
+    const slackMeta = /(^|\/)((org_)?users|channels|groups|dms|mpims|lists|file_conversations|canvases|huddle_transcripts|integration_logs|content_flags)\.json$/i;
+    const dayZ = files.filter(z => /[^\/]\/\d{4}-\d{2}-\d{2}\.json$/.test(z.name) && !/__MACOSX\//.test(z.name)); // Slack: channel/2024-03-15.json
+    if (dayZ.length && !convZ) {
+      const list = []; for (const z of files) if (dayZ.includes(z) || slackMeta.test(z.name)) list.push({ name: z.name, text: await z.async('string') });
+      const parsed = ChatParsers.parseSlackSet(list);
+      if (parsed.badFiles) alert(LANG === 'fr' ? parsed.badFiles + ' fichier(s) illisible(s) dans ce zip : des messages ou des noms peuvent manquer.' : parsed.badFiles + ' file(s) in this zip could not be read: messages or names may be missing.');
+      return setChat(null, '', parsed);
+    }
     if (convZ) {
       text = await convZ.async('string'); name = convZ.name; main_ = convZ;
-    } else if (usersZ && slackJsons.length) {
-      let users; try { users = JSON.parse(await usersZ.async('string')); } catch (e) { users = []; }
-      const messages = [];
-      const chans = new Set();
-      for (const z of slackJsons) {
-        const parts = z.name.replace(/\\/g, '/').split('/');
-        const chan = parts.length >= 2 ? parts[parts.length - 2] : '';
-        let arr; try { arr = JSON.parse(await z.async('string')); } catch (e) { continue; }
-        if (!Array.isArray(arr)) continue;
-        if (chan) chans.add(chan);
-        for (const m of arr) { if (chan) m.__channel = chan; messages.push(m); }
-      }
-      if (!messages.length) return alert(T.notChat);
-      if (chans.size < 2) messages.forEach(m => { delete m.__channel; });
-      text = JSON.stringify({ users, messages }); name = 'slack-export.json';
     } else {
       const main = files.find(z => /result\.json$/i.test(z.name)) || files.find(z => /message_1\.json$/i.test(z.name)) || files.find(z => /messages\.json$/i.test(z.name)) || files.find(z => /\.json$/i.test(z.name) && !slackMeta.test(z.name)) || files.find(z => /\.json$/i.test(z.name)) || files.find(z => /\.(jsonl|txt|csv)$/i.test(z.name));
       if (!main) return alert(T.notChat);
@@ -137,6 +127,9 @@ const smsNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZo
 const metaNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return LANG === 'fr'
   ? `Ce document reproduit une conversation (${chat.title}) lue dans le téléchargement de données Meta identifié ci-dessus par son empreinte SHA-256. Les messages sont numérotés par ordre de date dans cette conversation : les passages omis restent visibles. Les réactions ne sont pas reproduites. Les heures utilisent le fuseau horaire de l'appareil qui a créé ce document (${z}). Ce n'est ni une certification d'authenticité ni un conseil juridique.`
   : `This document reproduces one conversation (${chat.title}) read from the Meta data download identified above by its SHA-256 fingerprint. Messages are numbered in date order within that conversation, so omitted ranges are visible. Reactions are not reproduced. Times use the time zone of the device that made this document (${z}). It is not a certification of authenticity and not legal advice.`; };
+const slackNote = () => { const z = Intl.DateTimeFormat().resolvedOptions().timeZone; return LANG === 'fr'
+  ? `Ce document reproduit une conversation (${chat.title}) lue dans l'export Slack identifié ci-dessus par son empreinte SHA-256. Les messages sont numérotés par ordre de date dans cette conversation : les passages omis restent visibles. [edited] signale un message modifié ; l'ancien texte n'apparaît que si l'export le contient. Les fichiers partagés sont cités par leur nom, car l'export Slack ne contient que des liens. Les réactions ne sont pas reproduites. Les heures utilisent le fuseau horaire de l'appareil qui a créé ce document (${z}). Ce n'est ni une certification d'authenticité ni un conseil juridique.`
+  : `This document reproduces one conversation (${chat.title}) read from the Slack export identified above by its SHA-256 fingerprint. Messages are numbered in date order within that conversation, so omitted ranges are visible. [edited] marks a message that was changed; its earlier wording appears only if the export contains it. Shared files are listed by name, because a Slack export holds links, not the files. Reactions are not reproduced. Times use the time zone of the device that made this document (${z}). It is not a certification of authenticity and not legal advice.`; };
 const isMail = () => chat && chat.source === 'Email';
 const MAIL_T = { en: { mailSkipped: 'Emails left out because they have no readable date: {n}', mailNote: 'This document reproduces emails read from the file identified above by its SHA-256 fingerprint. Emails are numbered in date order across that file, so omitted ranges are visible. Date and Time columns use the time zone of the device that made this document ({z}); each email also shows its own Date header. HTML emails are shown as text. It is not a certification of authenticity and not legal advice.', mailOf: 'Transcript of', mailSrc: 'emails' },
   fr: { mailSkipped: 'E-mails laissés de côté, faute de date lisible : {n}', mailNote: "Ce document reproduit des e-mails lus dans le fichier identifié ci-dessus par son empreinte SHA-256. Les e-mails sont numérotés par ordre de date dans ce fichier : les passages omis restent visibles. Les colonnes Date et Heure utilisent le fuseau horaire de l'appareil qui a créé ce document ({z}) ; chaque e-mail affiche aussi son propre en-tête Date. Les e-mails HTML sont affichés en texte. Ce n'est ni une certification d'authenticité ni un conseil juridique.", mailOf: 'Transcription de', mailSrc: "e-mails" } };
@@ -193,7 +186,7 @@ function renderExhibit(pro) {
    <tr><th>SHA-256</th><td class="mono">${file.sha || '-'}</td></tr>
    <tr><th>${esc(T.verify || 'Verify')}</th><td>martincrescenzo-dotcom.github.io/chatexhibit/verify.html</td></tr>
    <tr><th>${esc(T.generated)}</th><td>${new Date().toLocaleString(LANG)}</td></tr></table>
-   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : chat.sms ? smsNote() : chat.metaZip ? metaNote() : T.coverNote)}</p></div>
+   <p class="note">${esc(isMail() ? tf2('mailNote', { z: Intl.DateTimeFormat().resolvedOptions().timeZone }) + (chat.skipped ? ' ' + tf2('mailSkipped', { n: chat.skipped }) + '.' : '') : chat.sms ? smsNote() : chat.metaZip ? metaNote() : chat.slackZip ? slackNote() : T.coverNote)}</p></div>
   <table class="tx"><thead><tr><th>${esc(T.ref)}</th><th>${esc(T.date)}</th><th>${esc(T.time)}</th><th>${esc(T.sender)}</th><th>${esc(T.message)}</th></tr></thead><tbody>`;
   const rows = pro ? sel : sel.slice(0, CONFIG.PREVIEW_ROWS);
   let prev = 0;
