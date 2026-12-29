@@ -1,6 +1,33 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>How to check a chat transcript (free, offline)</title><meta name="description" content="Check a chat-export-mcp Markdown transcript against the original chat export. Free, offline, one command."><link rel="canonical" href="https://martincrescenzo-dotcom.github.io/chatexhibit/verify-transcript/"><style>body{font:16px/1.6 system-ui,sans-serif;max-width:44em;margin:2em auto;padding:0 1em}pre{background:#f4f4f4;padding:1em;overflow:auto}</style></head><body>
 <h1>How to check a transcript</h1>
 <p>A Markdown transcript made by chat-export-mcp ends with a footer that holds a SHA-256 hash of the text above it. Anyone, person or agent, can check it for free. Nothing is uploaded.</p>
+<h2>Check it here, in your browser</h2>
+<p>Pick the transcript (.md). It is read on your device. Nothing is uploaded.</p>
+<p><input type="file" id="f" accept=".md,.txt,text/markdown,text/plain"></p>
+<p id="want"></p>
+<p id="out" role="status"></p>
+<script>
+(function(){
+var MARK="<!-- chat-export-mcp:transcript-end v2 -->\n";
+var m=location.hash.match(/h=([0-9a-f]{64})/);var want=m?m[1]:null;
+if(want)document.getElementById("want").textContent="The link you opened says the hash should be "+want+".";
+function hex(b){return Array.prototype.map.call(new Uint8Array(b),function(x){return("0"+x.toString(16)).slice(-2)}).join("")}
+document.getElementById("f").addEventListener("change",async function(e){
+var out=document.getElementById("out");var file=e.target.files[0];if(!file)return;
+var doc=(await file.text()).replace(/^\uFEFF/,"").replace(/\r\n/g,"\n");
+var at=doc.lastIndexOf("\n"+MARK);
+if(at<0||doc.indexOf("# Chat transcript\n")!==0){out.textContent="This is not a chat-export-mcp transcript with a footer, so it cannot be checked here.";return}
+var body=doc.slice(0,at+1),foot=doc.slice(at+1+MARK.length);
+var got=hex(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(body)));
+var s=foot.match(/Transcript SHA-256: ([0-9a-f]{64})/);var stated=s?s[1]:null;
+var lines=["Hash of the text: "+got+"."];
+lines.push(stated===null?"The footer has no hash.":stated===got?"It matches the footer: the text was not changed after the footer was written.":"It does NOT match the footer: the text was changed after the footer was written.");
+if(want)lines.push(want===got?"It matches the hash in the link.":"It does NOT match the hash in the link.");
+lines.push("A match does not show who wrote the messages, and someone who rewrites the text and the hash would also get a match. For the real check, compare with the original export (below).");
+out.textContent=lines.join(" ");
+});
+})();
+</script>
 <h2>With the original export (the real check)</h2>
 <pre><code>uvx --from git+https://github.com/martincrescenzo-dotcom/chat-export-mcp chat-export-mcp --verify transcript.md original-export.txt
 </code></pre>
