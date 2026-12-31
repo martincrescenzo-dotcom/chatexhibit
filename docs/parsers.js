@@ -67,11 +67,22 @@
   // ---------- LINE ----------
   const LINE_DATE = /^(\d{4})[\/.\-](\d{1,2})[\/.\-](\d{1,2})(?:\s*\(?[^\t\d]{0,12}\)?)?\s*$/;
   const LINE_MSG = /^(午前|午後|AM|PM)?\s?(\d{1,2}):(\d{2})\s?(AM|PM)?\t([^\t]*)(?:\t([\s\S]*))?$/i;
+  // English LINE exports can head each day with "Fri, 01/05/2024" (month/day); the weekday settles day/month order.
+  const LINE_DATE_PREFIX = /^(Sun|Mon|Tue|Wed|Thu|Fri|Sat)[a-z]*\.?,?\s+(\d{1,2})\/(\d{1,2})\/(\d{4})\s*$/i;
+  function linePrefixedDay(m) {
+    const wd = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'].indexOf(m[1].slice(0, 3).toLowerCase());
+    const a = +m[2], b = +m[3], y = +m[4];
+    const c = [[y, a, b]]; if (a !== b) c.push([y, b, a]);
+    const ok = c.filter(([Y, M, D]) => { const d = new Date(Y, M - 1, D); return d.getMonth() === M - 1 && d.getDate() === D; });
+    return ok.find(([Y, M, D]) => new Date(Y, M - 1, D).getDay() === wd) || ok[0] || c[0];
+  }
   function parseLine(text) {
     const out = []; let day = null;
     for (const line of norm(text).split('\n')) {
       const dm = line.match(LINE_DATE);
       if (dm) { day = [+dm[1], +dm[2], +dm[3]]; continue; }
+      const dp = line.match(LINE_DATE_PREFIX);
+      if (dp) { day = linePrefixedDay(dp); continue; }
       const mm = day && line.match(LINE_MSG);
       if (mm) {
         const date = new Date(day[0], day[1] - 1, day[2], h24(+mm[2], mm[1] || mm[4]), +mm[3]);
