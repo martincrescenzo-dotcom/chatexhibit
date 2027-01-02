@@ -25,7 +25,7 @@
     {
       "id": "chat-export-to-pdf",
       "name": "Chat export to PDF",
-      "description": "Convert a chat export (WhatsApp, iMessage/SMS, Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT, Claude) into a readable chat PDF, free, fully in the browser.",
+      "description": "Convert a chat export (WhatsApp, iMessage/SMS, Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, WeChat, Slack, Google Chat, ChatGPT, Claude) into a readable chat PDF, free, fully in the browser.",
       "tags": [
         "whatsapp",
         "imessage",

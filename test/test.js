@@ -39,3 +39,5 @@ x = P.detect(r('claude_conversations.json'),'conversations.json'); assert.equal(
 x = P.detect(r('slack.json'),'general/2024-03-15.json'); assert.equal(x.source,'Slack'); x = P.detect(r('telegram.json'),'result.json'); assert.equal(x.source,'Telegram'); x = P.detect(r('messenger.json'),'message_1.json'); assert.equal(x.source,'Messenger/Instagram');
 console.log('chatgpt/claude tests pass');
 x = P.detect(r('line_en_prefix.txt')); assert.equal(x.source,'LINE'); assert.equal(f(x.messages[1].date),'2024-1-5 15:05'); assert.equal(f(x.messages[2].date),'2024-1-13 9:00'); console.log('line prefix tests pass');
+
+require('./wechat.js');

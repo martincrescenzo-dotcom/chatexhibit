@@ -1,6 +1,6 @@
 // UI strings + landing copy per language.
-const MSG = 'WhatsApp, Telegram, LINE, KakaoTalk';
-module.exports = {
+const MSG = 'WhatsApp, Telegram, LINE, KakaoTalk, WeChat';
+const languages = module.exports = {
 en: { name: 'English',
  ui: { stats: '{src} export · {n} messages · {p} participants · {m} photos', all: 'All participants', notChat: 'This file does not look like a supported chat export (WhatsApp .txt/.zip, Telegram result.json, ChatGPT or Claude conversations.json/zip, Messenger/Instagram message_1.json, Discord JSON/CSV, Slack, Google Chat, iMessage, LINE .txt, KakaoTalk .txt/.csv).', attachment: 'attachment', mediaOmitted: 'media not included in the export', messages: 'messages', unlocked: 'Exhibit edition unlocked on this browser', brand: 'Preview made with ChatExhibit (chat export to evidence PDF)', exhibit: 'EXHIBIT', transcriptOf: 'Transcript of a chat exported from', participants: 'Participants (messages)', period: 'Period', selOf: '{n} selected of {t} in the export', sourceFile: 'Source file', generated: 'Generated', coverNote: 'This document reproduces the content of the chat export file identified above by its SHA-256 fingerprint. Message numbers refer to positions in the original export, so omitted ranges are visible. It is not a certification of authenticity and not legal advice.', ref: 'No.', date: 'Date', time: 'Time', sender: 'Sender', message: 'Message', system: '(system)', gap: '[{a} to {b}: {n} messages not included in this excerpt]', annex: 'Annex: attachment files referenced in this transcript, with SHA-256', annexFile: 'File', annexSize: 'Bytes', more: '{n} more rows in the Exhibit edition. Unlock to print the full numbered transcript without branding.' },
  form: { drop: 'Drop your chat export here', dropSub: 'WhatsApp .zip/.txt · Telegram result.json or .zip · LINE .txt · KakaoTalk .txt/.csv · Messenger/Instagram .json/.zip · Discord .json/.csv · Google Chat messages.json · Slack .json/.zip · iMessage/SMS .txt (imessage-exporter) or .csv (iMazing) · ChatGPT/Claude conversations.json or export .zip', sample: 'No export at hand? Try a sample', modeChat: 'Chat layout (free)', modeExhibit: 'Exhibit transcript (numbered, SHA-256)', me: 'Your name (right side)', sys: 'Include system messages', label: 'Exhibit label', from: 'From', to: 'To', kw: 'Keyword', who: 'Sender', print: 'Save as PDF / Print', unlock: 'Unlock Exhibit edition, €9 one-time', unlockSub: 'Full numbered transcript, excerpts with visible gaps, no branding. One payment, unlocks this browser. Secure checkout by Stripe. 14-day refund on request.' ,
@@ -58,3 +58,30 @@ ja: { name: '日本語',
   feats: [['証拠のような番号付け', '各メッセージに元ファイル内の位置に対応する番号（A-0001、A-0002…）を付与します。'], ['SHA-256ハッシュ', '表紙に読み込んだファイルの名前・サイズ・SHA-256を記載し、PDFと元ファイルの一致を確認できます。'], ['プライバシー', 'ファイルはブラウザ内でのみ読み込まれます。アップロード・会員登録なし。']],
   faq: [['無料版は本当に無料ですか？', 'はい。トーク画面形式のPDFは無料・無制限です。証拠用エディションは9ユーロの買い切りです。'], ['トーク履歴はアップロードされますか？', 'いいえ。すべてブラウザ内で処理されます。'], ['裁判で使えますか？', '国や裁判所によって異なります。ChatExhibitはエクスポートの整った検証可能な再現を作成しますが、真正性は証明しません。弁護士にご相談ください。']] } },
 };
+
+const wechatHowto = {
+  "en": "WeChat has no built-in chat export. On Windows, use Moect with WeChat 4.x and export the conversation as JSON or CSV, then load that file here. JSON is recommended.",
+  "fr": "WeChat ne permet pas d’exporter directement les conversations. Sous Windows, exportez la conversation en JSON ou CSV avec Moect (WeChat 4.x), puis chargez ce fichier ici.",
+  "es": "WeChat no incluye una función para exportar chats. En Windows, exporta la conversación con Moect (WeChat 4.x) en JSON o CSV y carga ese archivo aquí.",
+  "pt": "O WeChat não tem uma função integrada para exportar conversas. No Windows, exporte a conversa com o Moect (WeChat 4.x) em JSON ou CSV e carregue esse arquivo aqui.",
+  "de": "WeChat bietet keinen integrierten Chat-Export. Exportieren Sie den Chat unter Windows mit Moect (WeChat 4.x) als JSON oder CSV und laden Sie diese Datei hier.",
+  "it": "WeChat non include una funzione per esportare le chat. Su Windows, esporta la conversazione con Moect (WeChat 4.x) in JSON o CSV, poi carica qui il file.",
+  "ko": "WeChat에는 기본 대화 내보내기 기능이 없습니다. Windows에서 Moect(WeChat 4.x)로 대화를 JSON 또는 CSV로 내보낸 뒤 여기에 파일을 불러오세요.",
+  "ja": "WeChatには標準のトークエクスポート機能がありません。WindowsのMoect（WeChat 4.x）でJSONまたはCSVにエクスポートし、そのファイルをここに読み込んでください。"
+};
+const wechatAlso = {
+  "fr": "WeChat également pris en charge.",
+  "es": "También compatible con WeChat.",
+  "pt": "Também compatível com WeChat.",
+  "de": "WeChat wird ebenfalls unterstützt.",
+  "it": "Supporta anche WeChat.",
+  "ko": "WeChat도 지원합니다.",
+  "ja": "WeChatにも対応。"
+};
+for (const [lang, c] of Object.entries(languages)) {
+  c.form.dropSub += ' · WeChat (Moect) .json/.jsonl/.csv';
+  c.form.howto += '<br><b>WeChat' + (lang === 'fr' ? ' :' : ':') + '</b> ' + wechatHowto[lang];
+  const sep = lang === 'ja' ? '、' : ', ';
+  c.ui.notChat = c.ui.notChat.replace(/[)）][.。]?$/, end => sep + 'WeChat (Moect) .json/.jsonl/.csv' + end);
+  if (lang !== 'en' && !c.home.lead.includes('WeChat')) c.home.lead += (lang === 'ja' ? '' : ' ') + wechatAlso[lang];
+}

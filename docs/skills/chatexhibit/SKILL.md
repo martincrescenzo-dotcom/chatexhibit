@@ -1,6 +1,6 @@
 ---
 name: chatexhibit
-description: Export WhatsApp, iMessage/SMS, Android SMS backups (.xml), Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, Slack, Google Chat, ChatGPT or Claude conversations, or emails (.eml, .mbox), to PDF, including court/HR evidence transcripts with SHA-256. Use when a user wants a chat saved or printed as PDF or as evidence.
+description: Export WhatsApp, iMessage/SMS, Android SMS backups (.xml), Telegram, Discord, Messenger, Instagram, LINE, KakaoTalk, WeChat, Slack, Google Chat, ChatGPT or Claude conversations, or emails (.eml, .mbox), to PDF, including court/HR evidence transcripts with SHA-256. Use when a user wants a chat saved or printed as PDF or as evidence.
 ---
 
 # ChatExhibit
@@ -22,6 +22,7 @@ WhatsApp: chat → name/⋮ → Export chat → with media (zip).
 Telegram: Telegram Desktop → chat ⋮ → Export chat history → format JSON.
 LINE: chat → ≡ → Settings → Export chat history (.txt).
 KakaoTalk: chat → ≡ → ⚙ → Export chat (text).
+WeChat: WeChat has no built-in chat export. On Windows, use Moect with WeChat 4.x and export the conversation as JSON or CSV, then load that file here. JSON is recommended.
 Messenger / Instagram: Accounts Center → Your information and permissions → Download your information → Messages, format JSON.
 Discord: Discord has no built-in export; export the DM or channel with the open-source DiscordChatExporter in JSON or CSV format, then load that file here.
 Google Chat: takeout.google.com → select only Google Chat → export, then load the zip or the conversation's messages.json.
@@ -41,6 +42,7 @@ Claude: Settings → Privacy → Export data; load the zip you receive by email,
 - Slack workspace export to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/slack-chat-to-pdf/
 - Export ChatGPT or Claude conversations to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/chatgpt-conversation-to-pdf/
 - KakaoTalk chat export to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/kakaotalk-chat-to-pdf/
+- WeChat chat to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/wechat-chat-to-pdf/
 - Export Claude conversations to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/claude-conversation-to-pdf/
 - Exporter une conversation ChatGPT ou Claude en PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/exporter-conversation-chatgpt-pdf/
 - iPhone iMessage / SMS to PDF: https://martincrescenzo-dotcom.github.io/chatexhibit/imessage-to-pdf/

@@ -1,4 +1,4 @@
-// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), Android SMS (SMS Backup & Restore XML), LINE (txt), KakaoTalk (txt/csv), ChatGPT / Claude data exports (conversations.json or zip). Pure, no DOM.
+// Chat export parsers: WhatsApp, Telegram (JSON), Messenger/Instagram (JSON), Discord, Google Chat (Takeout JSON), Slack (workspace export JSON), iMessage/SMS (imessage-exporter TXT, iMazing CSV), Android SMS (SMS Backup & Restore XML), LINE (txt), KakaoTalk (txt/csv), ChatGPT / Claude data exports (conversations.json or zip). WeChat (Moect JSON/JSONL/CSV). Pure, no DOM.
 (function (root) {
   const BIDI = /[\u200e\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
   const norm = t => t.replace(/\r\n?/g, '\n').replace(BIDI, '');
@@ -693,12 +693,168 @@
     res.skipped = skipped; return res;
   }
 
+  // ---------- WeChat: Moect 2.2.1 JSON / JSONL / CSV ----------
+  // https://github.com/mofan6/Moect/blob/99d836a48befc7d500fe61a5a10da4ee2310e1e1/core/exporting.py
+  const WX_LABELS = {
+    image: '[Image]', voice: '[Voice message]', video: '[Video]', emoji: '[Sticker]',
+    card: '[Contact card]', location: '[Location]', voip: '[Call]', system: '[System message]',
+    file: '[File]', link: '[Link]', miniprogram: '[Mini program]', chatrecord: '[Forwarded messages]',
+    transfer: '[Transfer]', hongbao: '[Red packet]', live: '[Live stream]', announce: '[Announcement]',
+    appmsg: '[App message]', other: '[Other message]'
+  };
+  const wxObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+  const wxStr = v => typeof v === 'string' ? v : '';
+  const wxLabel = k => Object.prototype.hasOwnProperty.call(WX_LABELS, k) ? WX_LABELS[k] : '[Other message]';
+  function wxDate(stamp, value) {
+    if (typeof stamp === 'number' && Number.isFinite(stamp) && stamp !== 0) {
+      const d = new Date(stamp * 1000);
+      if (!isNaN(d)) return d;
+    }
+    const m = wxStr(value).trim().match(/^(\d{4})-(\d{2})-(\d{2})[ T](\d{2}):(\d{2}):(\d{2})$/);
+    if (!m) return null;
+    const [y, mo, d, h, mi, s] = m.slice(1).map(Number);
+    // Moect writes time_str in Asia/Shanghai (UTC+8).
+    const utc = new Date(0);
+    utc.setUTCFullYear(y, mo - 1, d);
+    utc.setUTCHours(h, mi, s, 0);
+    if (utc.getUTCFullYear() !== y || utc.getUTCMonth() !== mo - 1 || utc.getUTCDate() !== d ||
+        utc.getUTCHours() !== h || utc.getUTCMinutes() !== mi || utc.getUTCSeconds() !== s) return null;
+    return new Date(utc.getTime() - 8 * 3600 * 1000);
+  }
+  const isWeChat = d => wxObj(d) && wxObj(d.metadata) && d.metadata.application === 'Moect' && Array.isArray(d.messages);
+  function wxBody(t, depth = 0) {
+    let kind = wxStr(t.kind);
+    if (!kind) kind = t.type === 1 ? 'text' : t.type === 10000 || t.type === 10002 ? 'system' : 'other';
+    if (kind === 'text') return wxStr(t.text);
+    if (kind === 'quote') {
+      const body = wxStr(t.text);
+      const extra = wxObj(t.extra) ? t.extra : {};
+      const q = wxObj(t.quote) ? t.quote : wxObj(extra.reply) ? extra.reply : null;
+      if (!q || depth >= 6) return body;
+      const types = { 1: 'text', 3: 'image', 34: 'voice', 42: 'card', 43: 'video', 47: 'emoji', 48: 'location', 50: 'voip', 62: 'video', 10000: 'system', 10002: 'system', 11000: 'emoji', 11001: 'quote', 11002: 'file' };
+      const qKind = q.kind || types[Number(q.type)] || 'other';
+      const quoted = wxBody(Object.assign({}, q, { kind: qKind }), depth + 1);
+      return body + (body ? '\n' : '') + '↳ ' + (wxStr(q.sender) || wxStr(q.sender_wxid) || 'Unknown') + ': ' + quoted.replace(/\n/g, '\n  ');
+    }
+    return wxLabel(kind);
+  }
+  function parseWeChat(data) {
+    if (typeof data === 'string') data = JSON.parse(norm(data));
+    const out = [];
+    for (const t of data.messages) {
+      if (!wxObj(t)) continue;
+      const system = t.kind === 'system' || t.type === 10000 || t.type === 10002;
+      const sender = system ? null : (wxStr(t.sender) || wxStr(t.sender_wxid) || 'Unknown');
+      out.push(msg(wxDate(t.create_time, t.time_str), sender, system ? '[System message]' : wxBody(t)));
+    }
+    out.sort((a, b) => (a.date ? +a.date : 0) - (b.date ? +b.date : 0));
+    const res = finish(out, 'WeChat');
+    if (data.metadata && wxStr(data.metadata.name)) res.title = data.metadata.name;
+    return res;
+  }
+
+  const WX_CSV_HEADER = ['时间', '会话', '发送者', '类型', '内容', '消息ID'];
+  const WX_XLSX_HEADER = ['时间', '会话', '发送者', '发送者 UID', '消息类型', '内容', '消息 ID', '附件路径', '资源说明', '内容分段'];
+  const WX_PARTIAL = '部分记录（来源数据不完整）';
+  function wxCsvLayout(text) {
+    const first = text.indexOf('\n');
+    if (first < 0 || first > 1000) return null;
+    let offset = 0;
+    if (text.slice(0, first).startsWith(WX_PARTIAL)) {
+      const row = csvRows(text.slice(0, first))[0];
+      if (row && row[0] === WX_PARTIAL) offset = first + 1;
+    }
+    const end = text.indexOf('\n', offset);
+    const line = text.slice(offset, end < 0 ? undefined : end);
+    if (line.length > 1000 || !line.includes('时间')) return null;
+    const h = csvRows(line)[0] || [];
+    const join = h.join('\u0000');
+    if (join === WX_CSV_HEADER.join('\u0000') || join === [...WX_CSV_HEADER, WX_PARTIAL].join('\u0000')) return { excel: false, offset };
+    if (join === WX_XLSX_HEADER.join('\u0000')) return { excel: true, offset };
+    return null;
+  }
+  const WX_CSV_TYPES = {
+    '文本': 'text', '图片': 'image', '语音': 'voice', '视频': 'video', '小视频': 'video',
+    '动画表情': 'emoji', '名片': 'card', '位置': 'location', '音视频通话': 'voip',
+    '系统消息': 'system', '文件': 'file', '引用消息': 'quote', '引用回复': 'quote',
+    '应用消息': 'appmsg'
+  };
+  const WX_CSV_PREFIXES = [
+    ['[语音通话]', 'voip'],
+    ['[图片]', 'image'], ['[视频]', 'video'], ['[视频号]', 'appmsg'], ['[语音', 'voice'],
+    ['[动画表情]', 'emoji'], ['[名片]', 'card'], ['[位置]', 'location'], ['[文件]', 'file'],
+    ['[链接]', 'link'], ['[小程序]', 'miniprogram'], ['[聊天记录]', 'chatrecord'],
+    ['[微信转账]', 'transfer'], ['[微信红包]', 'hongbao'], ['[转账]', 'transfer'], ['[红包]', 'hongbao'],
+    ['[直播]', 'live'], ['[群公告]', 'announce'], ['[音视频通话]', 'voip'], ['[视频通话]', 'voip'],
+    ['[系统消息', 'system'], ['[应用消息', 'appmsg']
+  ];
+  function wxCsvBody(type, text) {
+    let kind = Object.prototype.hasOwnProperty.call(WX_CSV_TYPES, type) ? WX_CSV_TYPES[type] : '';
+    if (!kind && (type === 'text' || Object.prototype.hasOwnProperty.call(WX_LABELS, type))) kind = type;
+    if (kind === 'text' || kind === 'quote') return text;
+    // CSV combines several application message types under 应用消息.
+    if (kind === 'appmsg') {
+      for (const [prefix, k] of WX_CSV_PREFIXES) if (text.startsWith(prefix)) return wxLabel(k);
+      if (/\n↳ [^\n]*: /.test(text) || /^↳ [^\n]*: /.test(text)) return text;
+    }
+    return wxLabel(kind);
+  }
+  function parseWeChatCsv(text) {
+    const t = norm(text).trimStart();
+    const layout = wxCsvLayout(t);
+    if (!layout) throw new Error('Not a Moect WeChat CSV export');
+    const rows = csvRows(t.slice(layout.offset)).slice(1);
+    const restore = v => !layout.excel && /^'(?=[\s\ufeff]*[=+\-@＝＋－＠])/.test(v || '') ? v.slice(1) : (v || '');
+    const groups = new Map();
+    let current = null;
+    for (const r of rows) {
+      if (r.length < 6) continue;
+      const x = layout.excel;
+      const row = x
+        ? { time: r[0], chat: r[1], sender: r[2] || r[3], type: r[4], text: r[5], id: r[6], part: r[9] || '' }
+        : { time: restore(r[0]), chat: restore(r[1]), sender: restore(r[2]), type: restore(r[3]), text: restore(r[4]), id: r[5], part: '' };
+      if (x && /^([2-9]|[1-9]\d+)\/\d+$/.test(row.part) && current && current.id === row.id && current.chat === row.chat) {
+        current.text += row.text;
+        continue;
+      }
+      current = row;
+      if (!groups.has(row.chat)) groups.set(row.chat, []);
+      groups.get(row.chat).push(row);
+    }
+    const convs = [...groups.entries()].map(([title, list]) => {
+      const out = list.map(r => {
+        const system = r.type === '系统消息' || r.type === 'system';
+        return msg(wxDate(null, r.time), system ? null : (r.sender || 'Unknown'), system ? '[System message]' : wxCsvBody(r.type, r.text));
+      });
+      out.sort((a, b) => (a.date ? +a.date : 0) - (b.date ? +b.date : 0));
+      const chat = Object.assign(finish(out, 'WeChat'), { title });
+      return { title, date: chat.messages.length ? chat.messages[chat.messages.length - 1].date : null, chat };
+    });
+    if (!convs.length) return finish([], 'WeChat');
+    if (convs.length > 1) convs.sort((a, b) => (b.date ? +b.date : 0) - (a.date ? +a.date : 0));
+    return convs.length > 1 ? Object.assign({}, convs[0].chat, { conversations: convs }) : convs[0].chat;
+  }
+
+
   function detect(text, name) {
     name = name || '';
     if (isSmsBackup(text)) return parseSmsBackup(text);
     const t = norm(text).trimStart();
+    if (wxCsvLayout(t)) return parseWeChatCsv(t);
+    if (t.startsWith('{')) {
+      const nl = t.indexOf('\n');
+      const head = nl > 0 ? t.slice(0, nl) : '';
+      if (head.includes('"Moect"')) {
+        let first = null;
+        try { first = JSON.parse(head); } catch (e) {}
+        if (wxObj(first) && Object.keys(first).length === 1 && wxObj(first.metadata) && first.metadata.application === 'Moect') {
+          const messages = t.slice(nl + 1).split('\n').filter(l => l.trim()).map(l => JSON.parse(l));
+          return parseWeChat({ metadata: first.metadata, messages });
+        }
+      }
+    }
     if (/\.jsonl$/i.test(name)) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; }
-    if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { let d; try { d = JSON.parse(t); } catch (e) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; throw e; } if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
+    if (/\.json$/i.test(name) || t.startsWith('{') || (t.startsWith('[') && /\.json$/i.test(name)) || /^\[\s*\{/.test(t)) { let d; try { d = JSON.parse(t); } catch (e) { const cc = parseClaudeCode(t); if (cc.messages.length) return cc; throw e; } if (isWeChat(d)) return parseWeChat(d); if (isChatGPT(d)) return parseChatGPT(d); if (isClaude(d)) return parseClaude(d); if (isSlack(d)) return parseSlack(d); if (isMeta(d)) { if (/instagram/i.test(name)) d.__src = 'Instagram'; return parseMeta(d); } if (isDiscord(d)) return parseDiscord(d); if (isGChat(d)) return parseGChat(d); return parseTelegram(d); }
     if (/^"?AuthorID"?,"?Author"?,"?Date"?,"?Content"?/i.test(t)) return parseDiscordCsv(t);
     const head = t.slice(0, 4000);
     if (/^\uFEFF?"?Chat Session"?,"?Message Date"?/i.test(t)) return parseIMazingCsv(t);
@@ -710,6 +866,6 @@
     for (const f of [parseKakao, parseLine]) { const r = f(t); if (r.messages.length) return r; }
     return wa;
   }
-  const api = { detect, parseIMessage, parseIMazingCsv, parseSlack, parseSlackSet, parseGChat, parseDiscord, parseMeta, parseMetaSet, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
+  const api = { detect, parseWeChat, parseWeChatCsv, parseIMessage, parseIMazingCsv, parseSlack, parseSlackSet, parseGChat, parseDiscord, parseMeta, parseMetaSet, parseWhatsApp, parseTelegram, parseLine, parseKakao, parseChatGPT, parseClaude, parseClaudeCode, parseEmails, isEmail, parseSmsBackup, isSmsBackup };
   if (typeof module !== 'undefined') module.exports = api; else root.ChatParsers = api;
 })(this);
